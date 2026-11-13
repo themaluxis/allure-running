@@ -1,0 +1,14 @@
+{
+  "_commentaire": "Copie ce fichier en athlete.json (ignoré par Git). Tout est optionnel : laisse null ce que tu ne connais pas, le dashboard estimera à partir de tes données et le dira.",
+  "prenom": null,
+  "annee_naissance": null,
+  "poids_kg": null,
+  "fc_max": null,
+  "fc_repos": null,
+  "fc_seuil": null,
+  "methode_zones": "fc_max",
+  "objectif_km_semaine": 15,
+  "chaussures": [
+    {"nom": "Paire principale", "depuis": "2026-01-01", "km_initiaux": 0, "active": true}
+  ]
+}

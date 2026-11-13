@@ -2,7 +2,7 @@
 import json,sys,subprocess,os
 from pathlib import Path
 from datetime import datetime,timezone,timedelta
-ROOT=Path(__file__).resolve().parent.parent;STATE=ROOT/'state';RAW=ROOT/'data/raw'
+ROOT=Path(__file__).resolve().parent.parent;STATE=Path(os.environ.get('STATE_DIR') or ROOT/'state');RAW=Path(os.environ.get('RAW_DIR') or ROOT/'data/raw')
 def main():
  out=[]
  try:r=subprocess.run(['rclone','lsd',f"{os.environ.get('RCLONE_REMOTE','gdrive')}:{os.environ.get('DRIVE_FOLDER','Health Sync')}"],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True,timeout=40)

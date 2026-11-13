@@ -12,9 +12,14 @@ case "${1:-}" in
   parse)
     "$PY" "$ROOT/bin/parse.py"
     ;;
+  build)
+    # Reconstruit le dashboard à partir des fichiers déjà reçus, sans synchronisation.
+    "$PY" "$ROOT/bin/parse.py" || true
+    "$PY" "$ROOT/bin/build_dashboard.py"
+    ;;
   today|week|month|dashboard)
     "$ROOT/bin/sync.sh"
-    "$PY" "$ROOT/bin/parse.py"
+    "$PY" "$ROOT/bin/parse.py" || true
     if [ "$1" = dashboard ]; then
       "$PY" "$ROOT/bin/build_dashboard.py"
     else
@@ -31,7 +36,7 @@ case "${1:-}" in
     "$PY" "$ROOT/bin/check.py"
     ;;
   *)
-    printf 'Usage: %s {sync|parse|today|week|month|last|status|check}\n' "$0" >&2
+    printf 'Usage: %s {sync|parse|build|today|week|month|last|status|check|dashboard}\n' "$0" >&2
     exit 2
     ;;
 esac

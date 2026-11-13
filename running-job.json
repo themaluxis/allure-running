@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "nom": "Résumé running — Samsung Health / Health Sync",
   "commande": "./running.sh",
   "criteres": {
@@ -18,7 +18,8 @@
     ],
     "filtrage": "Les données JSON sont déjà filtrées pour running, trail et tapis; conserver les types fournis.",
     "comparaison_4_semaines": "Calculer à partir des activités du JSON courant seulement si celui-ci couvre effectivement les quatre semaines précédentes; sinon omettre la comparaison. Ne pas déclencher de recherche ou d'estimation externe.",
-    "dérive_cardiaque": "Ne la calculer que si des mesures de fréquence cardiaque et de distance/temps suffisamment détaillées sont présentes; sinon omettre.",
-    "erreurs": "Si la commande échoue ou signale une erreur, la rapporter sans remédiation automatique et s'arrêter."
+    "dérive_cardiaque": "Utiliser derive_cardiaque_pct quand il est présent dans le JSON ; sinon omettre. Ne pas la recalculer.",
+    "erreurs": "Si la commande échoue ou signale une erreur, la rapporter sans remédiation automatique et s'arrêter.",
+    "champs_utiles": "Chaque activité expose notamment : distance_metres, duree_secondes, allure_moyenne_sec_km, allure_ajustee_sec_km (estimée, pente), denivele_positif_metres, fc_moyenne_bpm, fc_max_bpm, cadence_moyenne_pas_min, splits_km (avec fc_moyenne_bpm et allure_sec_km par km), meilleurs_efforts (meilleur 1 km, 5 km… de la sortie), derive_cardiaque_pct (déjà calculée quand possible), split_negatif, temps_zones_fc_secondes (si athlete.json renseigne la FC max)."
   }
 }

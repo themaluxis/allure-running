@@ -17,3 +17,9 @@ dashboard.html
 *.gpx
 *.kml
 *.csv
+
+# Profil athlète local (données personnelles)
+athlete.json
+node_modules/
+package-lock.json
+shots/
