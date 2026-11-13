@@ -1,0 +1,26 @@
+# Template only: replace <LOCAL_USER> and <PROJECT_ROOT>.
+[Unit]
+Description=Refresh Allure Running dashboard data
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=<LOCAL_USER>
+Group=<LOCAL_USER>
+WorkingDirectory=<PROJECT_ROOT>
+Environment=HOME=%h
+UMask=0077
+StandardInput=socket
+ExecStart=<PROJECT_ROOT>/running.sh dashboard
+TimeoutStartSec=20min
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=<PROJECT_ROOT>/data/raw <PROJECT_ROOT>/data/activities <PROJECT_ROOT>/state <PROJECT_ROOT>/dashboard.html
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+MemoryDenyWriteExecute=true

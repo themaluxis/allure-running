@@ -1,0 +1,14 @@
+# Template only; uses a private Unix socket to request a refresh.
+[Unit]
+Description=Allure Running dashboard update trigger socket
+
+[Socket]
+ListenStream=/run/running-dashboard-update.sock
+SocketUser=<LOCAL_USER>
+SocketGroup=<LOCAL_USER>
+SocketMode=0600
+Accept=yes
+RemoveOnStop=true
+
+[Install]
+WantedBy=sockets.target

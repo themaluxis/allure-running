@@ -1,0 +1,19 @@
+# Private user data and generated artifacts
+running.env
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+data/
+state/
+dashboard.html
+*.log
+*.auth
+*.token
+*.fit
+*.tcx
+*.gpx
+*.kml
+*.csv

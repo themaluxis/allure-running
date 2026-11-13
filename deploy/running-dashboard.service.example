@@ -1,0 +1,32 @@
+# Template only: replace <LOCAL_USER>, <PROJECT_ROOT>, and <LAN_CIDR>.
+[Unit]
+Description=Allure Running dashboard (private LAN)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=<LOCAL_USER>
+Group=<LOCAL_USER>
+WorkingDirectory=<PROJECT_ROOT>
+Environment=HOME=%h
+Environment=RUNNING_ROOT=<PROJECT_ROOT>
+Environment=RUNNING_DASHBOARD_HOST=127.0.0.1
+Environment=RUNNING_DASHBOARD_PORT=8092
+UMask=0077
+ExecStart=/usr/bin/python3 <PROJECT_ROOT>/bin/serve_dashboard.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+MemoryDenyWriteExecute=true
+IPAddressDeny=any
+IPAddressAllow=<LAN_CIDR>
