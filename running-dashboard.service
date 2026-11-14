@@ -1,0 +1,34 @@
+[Unit]
+Description=Allure Running dashboard (LAN, reverse-proxy restricted)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dietpi
+Group=dietpi
+WorkingDirectory=/home/dietpi/.hermes/running
+Environment=HOME=/home/dietpi
+UMask=0077
+ExecStart=/usr/bin/python3 /home/dietpi/.hermes/running/bin/serve_dashboard.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/dietpi/.hermes/running/state/user
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+MemoryDenyWriteExecute=true
+IPAddressDeny=any
+IPAddressAllow=192.168.1.0/24
+
+[Install]
+WantedBy=multi-user.target

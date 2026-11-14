@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "nom": "Résumé running — Samsung Health / Health Sync",
+  "commande": "/home/dietpi/.hermes/running/running.sh",
+  "criteres": {
+    "langue": "français",
+    "source_unique": "Utiliser exclusivement le JSON déterministe retourné par la commande, sans compléter les valeurs manquantes par supposition.",
+    "requêtes": {
+      "jour": "Appeler running.sh today",
+      "semaine": "Appeler running.sh week",
+      "mois": "Appeler running.sh month"
+    },
+    "formats_de_réponse": [
+      "Résumé court : distance, durée, allure moyenne, dénivelé positif et fréquence cardiaque moyenne/max si présents.",
+      "Ajouter une ou deux observations factuelles uniquement si les données existent : comparaison de distance/allure avec la moyenne des quatre semaines précédentes, régularité des splits au kilomètre, ou dérive cardiaque calculée sur des mesures horodatées.",
+      "Ne jamais inventer une valeur absente ou présenter une donnée indisponible comme zéro.",
+      "Si aucune activité de course n'est retournée, le dire simplement et indiquer date_dernier_fichier_recu si elle est présente dans le JSON."
+    ],
+    "filtrage": "Les données JSON sont déjà filtrées pour running, trail et tapis; conserver les types fournis.",
+    "comparaison_4_semaines": "Calculer à partir des activités du JSON courant seulement si celui-ci couvre effectivement les quatre semaines précédentes; sinon omettre la comparaison. Ne pas déclencher de recherche ou d'estimation externe.",
+    "dérive_cardiaque": "Ne la calculer que si des mesures de fréquence cardiaque et de distance/temps suffisamment détaillées sont présentes; sinon omettre.",
+    "erreurs": "Si la commande échoue ou signale une erreur, la rapporter sans remédiation automatique et s'arrêter."
+  }
+}
