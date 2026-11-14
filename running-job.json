@@ -8,7 +8,8 @@
     "requêtes": {
       "jour": "Appeler running.sh today",
       "semaine": "Appeler running.sh week",
-      "mois": "Appeler running.sh month"
+      "mois": "Appeler running.sh month",
+      "santé": "Appeler running.sh health (14 derniers jours : sommeil, FC nocturne, pas, VO2max montre)"
     },
     "formats_de_réponse": [
       "Résumé court : distance, durée, allure moyenne, dénivelé positif et fréquence cardiaque moyenne/max si présents.",
@@ -19,6 +20,8 @@
     "filtrage": "Les données JSON sont déjà filtrées pour running, trail et tapis; conserver les types fournis.",
     "comparaison_4_semaines": "Calculer à partir des activités du JSON courant seulement si celui-ci couvre effectivement les quatre semaines précédentes; sinon omettre la comparaison. Ne pas déclencher de recherche ou d'estimation externe.",
     "dérive_cardiaque": "Ne la calculer que si des mesures de fréquence cardiaque et de distance/temps suffisamment détaillées sont présentes; sinon omettre.",
-    "erreurs": "Si la commande échoue ou signale une erreur, la rapporter sans remédiation automatique et s'arrêter."
+    "erreurs": "Si la commande échoue ou signale une erreur, la rapporter sans remédiation automatique et s'arrêter.",
+    "champs_ajoutes": "Par activité : marche_secondes / marche_segments (passages marchés détectés), meteo (température, ressenti, vent, pluie — Open-Meteo), contexte (sommeil_nuit_precedente, fc_repos_nuit_bpm, pas_du_jour, vo2max_montre — mesures de la montre), ressenti (type_seance, rpe sur 10, note saisis par le coureur), temps_zones_fc_secondes. Au niveau racine : objectif_course (date, distance, temps visé, jours_restants), objectif_km_semaine, prochaines_seances_programme.",
+    "profil": "Le profil (FC max, FC repos, objectif hebdo, objectif de course), le programme et les ressentis sont enregistrés sur le serveur dans state/user/*.json depuis le dashboard ; ne pas les modifier sans demande explicite."
   }
 }

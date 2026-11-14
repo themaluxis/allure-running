@@ -18,6 +18,16 @@ Thème sombre / clair automatique (bouton pour forcer), mise en page mobile avec
 
 Les métriques dérivées sont nommées comme des estimations dans l'interface : allure ajustée (coût énergétique de Minetti), charge (TRIMP de Banister ; durée seule si pas de FC), prédictions (Riegel), VO₂max (Daniels & Gilbert). Les champs absents des fichiers restent absents.
 
+## Ajouts de novembre 2026
+
+- **Regroupement des exports** : les fichiers de même nom (`.fit/.tcx/.gpx/.kml`) forment une seule sortie, et un export est comparé à tous les membres du groupe (Health Sync produit parfois un FIT à distance doublée). Quand le FIT n'a pas de GPS, le tracé d'un autre export de la sortie est reporté par interpolation temporelle puis la sortie est ré-analysée.
+- **CSV de santé** : ils ne sont plus lus comme des activités. `bin/health.py` les agrège par jour dans `data/health/daily.json` (sommeil et phases, FC pendant le sommeil, pas, calories, VO₂max montre, SpO₂, poids). Une nuit est rattachée au jour du réveil.
+- **Météo** : `bin/weather.py` interroge Open-Meteo (position arrondie à ~1 km, date) et met en cache `data/weather/<id>.json`. Jamais bloquant.
+- **Marche** : `marche_secondes` / `marche_segments` (cadence < 140 pas/min et vitesse < 2,2 m/s pendant au moins 20 s).
+- **Réglages côté serveur** : profil, objectif de course, programme et ressentis (type de séance, effort perçu, note) sont enregistrés dans `state/user/*.json` via `GET /api/state` et `PUT /api/state/<profil|programme|annotations>` (mêmes contrôles d'origine que `/api/update`). `athlete.json` reste la base, `state/user/profil.json` la surcharge.
+- **Automatisation** : `running-dashboard-sync.timer` lance `running.sh dashboard` toutes les 30 minutes en journée ; un verrou (`state/.running.lock`) empêche deux mises à jour simultanées. `running.sh notify` écrit un message quand une nouvelle sortie arrive (utilisé par une tâche planifiée de l'agent), `running.sh health` résume les 14 derniers jours.
+- **Purge Google Drive suspendue** : `cleanup_drive.py` n'est plus appelé avec `--apply` ; `running.sh cleanup` reste une simulation.
+
 ## Arborescence
 
 ```

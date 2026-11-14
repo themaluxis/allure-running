@@ -57,3 +57,8 @@ config.yaml ni dans running.env. Ne pas le publier ni l'inscrire dans un log.
 
 Sécurité : scripts limités au compte dietpi (chmod 700); aucune suppression,
 remédiation ou action d'écriture vers Google Drive.
+  health Résumé santé des 14 derniers jours (sommeil, FC nocturne, pas, VO2max montre).
+  notify Message prêt à envoyer si une nouvelle sortie de course vient d'arriver (sinon rien).
+  Synchro automatique : running-dashboard-sync.timer (toutes les 30 min, 6 h - 23 h).
+  Réglages saisis dans le dashboard : state/user/profil.json, programme.json, annotations.json.
+  Purge Google Drive : suspendue (running.sh cleanup = simulation seulement).
