@@ -62,3 +62,5 @@ remédiation ou action d'écriture vers Google Drive.
   Synchro automatique : running-dashboard-sync.timer (toutes les 30 min, 6 h - 23 h).
   Réglages saisis dans le dashboard : state/user/profil.json, programme.json, annotations.json.
   Purge Google Drive : suspendue (running.sh cleanup = simulation seulement).
+  coach-context / programme-show / programme-template / programme-validate <f> / programme-apply <f>
+         Programme d'entraînement écrit par l'agent ; stocké dans state/user/programme.json.

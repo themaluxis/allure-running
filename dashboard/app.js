@@ -82,12 +82,13 @@ async function syncUser() {
     if (remote && isObj(remote[k]) && Object.keys(remote[k]).length) { if (JSON.stringify(remote[k]) !== JSON.stringify(U[k])) { U[k] = remote[k]; changed = true; } lsSet(LS_USER[k], U[k]); }
     else if (!(isObj(U[k]) && Object.keys(U[k]).length) && isObj(local) && Object.keys(local).length) { U[k] = local; changed = true; if (remote) pushUser(k, true); }
   }
-  if (changed) { S = loadSettings(); PROGRAM = loadProgram(); recompute(); renderCurrent(); }
+  if (changed) { S = loadSettings(); PROGRAM = loadProgram(); applyMode(); recompute(); renderCurrent(); }
+  if (remote && autoMatchProgram()) renderCurrent();
 }
 const DEFAULTS = { prenom: null, annee_naissance: null, poids_kg: null, fc_max: null, fc_repos: null, fc_seuil: null, methode_zones: 'fc_max', objectif_km_semaine: null, objectif_course: null, chaussures: [] };
 let S = loadSettings();
 function loadSettings() { return { ...DEFAULTS, ...(DB.athlete || {}), ...(U.profil || {}) }; }
-function saveSettings(patch) { U.profil = { ...(U.profil || {}), ...patch }; S = loadSettings(); pushUser('profil'); recompute(); renderCurrent(); }
+function saveSettings(patch) { U.profil = { ...(U.profil || {}), ...patch }; S = loadSettings(); pushUser('profil'); applyMode(); recompute(); renderCurrent(); }
 
 // ressenti / type de séance par sortie
 const SEANCES = { facile: 'Footing facile', longue: 'Sortie longue', fractionne: 'Fractionné', tempo: 'Tempo / seuil', recup: 'Récupération', course: 'Compétition', autre: 'Autre' };
@@ -150,27 +151,28 @@ function computePR() {
 
 // ============================================================================ état & navigation
 let PROGRAM = loadProgram();
-function loadProgram() { const p = U.programme; return p && p.version === 1 && Array.isArray(p.sessions) ? p : null; }
+function loadProgram() { const p = U.programme; return p && (p.version === 1 || p.version === 2) && Array.isArray(p.sessions) ? p : null; }
 function saveProgram(p) { U.programme = p; PROGRAM = loadProgram(); pushUser('programme'); return true; }
 const state = { period: 28, type: 'run', sort: 'date', search: '', view: 'accueil', runId: null };
 let currentMap = null;
 function parseHash() {
   const h = location.hash.replace(/^#/, '') || 'accueil';
   const [view, id] = h.split('/');
-  return { view: ['accueil', 'progression', 'sorties', 'programme', 'sortie', 'records', 'reglages'].includes(view) ? view : 'accueil', id };
+  return { view: ['accueil', 'progression', 'sorties', 'programme', 'sortie', 'records', 'sante', 'reglages'].includes(view) ? view : 'accueil', id };
 }
 function navigate() {
   const { view, id } = parseHash();
   state.view = view; state.runId = id || state.runId;
   document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== `view-${view}`; });
-  document.querySelectorAll('[data-view]').forEach(a => a.classList.toggle('on', a.dataset.view === (view === 'sortie' ? 'sorties' : view)));
+  document.querySelectorAll('[data-view]').forEach(a => a.classList.toggle('on', a.dataset.view === ({ sortie: 'sorties', records: 'progression', sante: 'progression' }[view] || view)));
   if (currentMap) { try { currentMap.remove(); } catch (e) { /* noop */ } currentMap = null; }
   renderCurrent();
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
 }
 function renderCurrent() {
   hideTip();
-  ({ accueil: renderHome, progression: renderProgress, sorties: renderRuns, programme: renderProgramme, sortie: renderDetail, records: renderRecords, reglages: renderSettings })[state.view]();
+  ({ accueil: renderHome, progression: renderProgress, sorties: renderRuns, programme: renderProgramme, sortie: renderDetail, records: renderRecords, sante: renderSante, reglages: renderSettings })[state.view]();
+  renderSubnav();
 }
 window.addEventListener('hashchange', navigate);
 let resizeTimer; window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (currentMap) return; renderCurrent(); }, 180); });
@@ -191,6 +193,46 @@ function weeklySeries(nWeeks) {
   for (let i = nWeeks - 1; i >= 0; i--) weeks.push(addDays(end, -7 * i));
   return weeks.map(w => { const to = addDays(w, 7); const runs = RUNS.filter(a => a._d >= w && a._d < to); return { w, runs, km: sum(runs.map(a => a.distance_metres)) / 1000, dur: sum(runs.map(a => a.duree_secondes)), load: sum(runs.map(a => a._load)), zones: runs.reduce((z, a) => a._zones ? z.map((v, i) => v + a._zones[i]) : z, [0, 0, 0, 0, 0]) }; });
 }
+
+// ============================================================================ vue simple / détaillée
+// Par défaut on ne montre que l'essentiel ; les panneaux marqués .adv n'apparaissent qu'en vue détaillée.
+const isDetail = () => S.mode === 'detail';
+function applyMode() {
+  document.body.dataset.mode = isDetail() ? 'detail' : 'simple';
+  const b = $('modeBtn'); if (b) { b.textContent = isDetail() ? 'Affichage : détaillé' : 'Affichage : simple'; b.title = isDetail() ? 'Tous les indicateurs sont affichés. Cliquer pour revenir à l’essentiel.' : 'Seul l’essentiel est affiché. Cliquer pour voir tous les indicateurs.'; b.classList.toggle('on', isDetail()); }
+}
+function renderSubnav() {
+  const items = [['progression', 'Tendances'], ['records', 'Records'], ['sante', 'Récupération']];
+  document.querySelectorAll('.subnav').forEach(n => { n.innerHTML = items.map(([v, l]) => `<a href="#${v}" class="${state.view === v ? 'on' : ''}">${l}</a>`).join(''); });
+}
+const HELP = {
+  zones: 'Les zones cardiaques découpent l’effort en 5 niveaux d’après ta fréquence cardiaque. <b>Z1–Z2</b> : facile, tu peux parler. <b>Z3</b> : soutenu. <b>Z4–Z5</b> : dur, quelques mots seulement. Pour progresser, la plupart du temps devrait se passer en Z1–Z2.',
+  derive: 'De combien ta fréquence cardiaque monte entre la première et la seconde moitié de la sortie, à allure égale. <b>Sous 5 %</b>, l’effort était bien dosé. Au-dessus : départ trop rapide, chaleur ou déshydratation.',
+  gap: 'L’allure que tu aurais eue sur du plat : les montées coûtent, les descentes aident. Utile pour comparer une sortie vallonnée à une sortie plate.',
+  charge: 'Un score qui combine la durée et l’intensité cardiaque de la sortie. Il sert à comparer les séances entre elles et à suivre ta fatigue.',
+  forme: '<b>Condition</b> : ce que tu as accumulé sur 6 semaines. <b>Fatigue</b> : la charge des 7 derniers jours. <b>Fraîcheur</b> = condition − fatigue : négative après une grosse semaine, positive quand tu es reposé.',
+  ef: 'Les mètres parcourus par minute pour chaque battement de cœur. Si la courbe monte au fil des semaines, tu vas plus vite pour le même effort : tu progresses.',
+  cadence: 'Le nombre de pas par minute. En courant, elle se situe en général entre 155 et 180 ; des pas courts et fréquents limitent les chocs.',
+  rpe: 'Ton ressenti, de 1 (très facile, tu pourrais chanter) à 10 (effort maximal). Une sortie facile se situe vers 3–4.',
+  riegel: 'Une estimation de ton temps sur une autre distance à partir d’un effort récent. Plus la distance visée est longue par rapport à tes sorties, plus elle est optimiste.',
+  fcnuit: 'Ta fréquence cardiaque moyenne pendant le sommeil. Elle baisse quand l’endurance s’améliore ; une hausse de plusieurs battements sur quelques nuits signale souvent de la fatigue.',
+};
+const help = k => `<button type="button" class="help" data-help="${k}" aria-label="Explication">?</button>`;
+document.addEventListener('click', e => {
+  const b = e.target.closest('.help');
+  if (!b) { if (!e.target.closest('.hit,.cell')) hideTip(); return; }
+  e.preventDefault(); e.stopPropagation(); const r = b.getBoundingClientRect();
+  showTip(`<div class="helptext">${HELP[b.dataset.help] || ''}</div>`, r.left + r.width / 2, r.top);
+}, true);
+// Lecture en une phrase de l'intensité d'une sortie, d'après le temps passé dans chaque zone.
+function runVerdict(a) {
+  const z = a._zones; const tot = z ? sum(z) : 0; if (!tot) return null;
+  const easy = (z[0] + z[1]) / tot, hard = (z[3] + z[4]) / tot;
+  if (easy >= 0.7) return { k: 'easy', label: 'Facile', text: 'Sortie facile : c’est ce type de séance qui construit l’endurance.' };
+  if (hard >= 0.4) return { k: 'hard', label: 'Intense', text: 'Sortie intense : prévois un jour facile ou de repos ensuite.' };
+  return { k: 'mid', label: 'Soutenue', text: 'Sortie soutenue : ni vraiment facile, ni vraiment dure. Garde la plupart de tes sorties plus tranquilles.' };
+}
+const verdictPill = a => { const v = runVerdict(a); return v ? `<span class="pill v-${v.k}">${v.label}</span>` : ''; };
 
 // ============================================================================ tooltip
 const tip = $('tip');
@@ -365,9 +407,63 @@ function renderHome() {
   const name = S.prenom ? `, ${S.prenom}` : '';
   const h = NOW.getHours();
   $('homeTitle').textContent = `${h < 5 ? 'Bonne nuit' : h < 18 ? 'Bonjour' : 'Bonsoir'}${name}.`;
+  renderNextCard();
   $('homeLead').textContent = RUNS.length ? `${RUNS.length} sortie${RUNS.length > 1 ? 's' : ''} de course dans ton carnet, depuis le ${fmtDate(RUNS[0]._d, { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'Tes sorties apparaîtront ici dès la première synchronisation.';
   document.querySelectorAll('#periodRow button').forEach(b => b.classList.toggle('on', String(b.dataset.period) === String(state.period)));
   renderWeekCard(); renderLastCard(); renderGoalCard(); renderKpis(); renderWeekly(); renderLoad(); renderCalendar(); renderCoach();
+}
+// ---------------------------------------------------------------------------- programme : outils communs
+const P_TYPES = { ...SEANCES, renfo: 'Renforcement', marche: 'Marche active' };
+const sessionType = s => P_TYPES[s.type] ? s.type : /longue/i.test(s.title || '') ? 'longue' : 'facile';
+const sessionState = s => s.status === 'done' ? 'done' : s.status === 'skipped' ? 'skipped' : s.date === dayKey(NOW) ? 'today' : s.date < dayKey(NOW) ? 'missed' : 'upcoming';
+const STATE_LABEL = { done: 'Faite', skipped: 'Passée', today: 'Aujourd’hui', missed: 'Non faite', upcoming: 'À venir' };
+function sessionTarget(s) {
+  const c = s.cible || {}; const bits = [];
+  if (c.zone) bits.push(esc(c.zone));
+  if (c.fc_min && c.fc_max) bits.push(`${fr(c.fc_min)}–${fr(c.fc_max)} bpm`);
+  if (c.allure_min_sec_km && c.allure_max_sec_km) bits.push(`${fmtPace(c.allure_min_sec_km)}–${fmtPace(c.allure_max_sec_km)} /km`);
+  if (c.rpe) bits.push(`effort ${fr(c.rpe)}/10`);
+  if (c.texte) bits.push(esc(c.texte));
+  if (!bits.length && ['facile', 'longue', 'recup'].includes(sessionType(s))) { if (HR.bounds) bits.push(`Z2 : ${Math.round(HR.bounds[0])}–${Math.round(HR.bounds[1])} bpm`); bits.push('tu dois pouvoir parler'); }
+  return bits.join(' · ');
+}
+const sessionSize = s => `${fr(s.minutes)} min${s.distance_km ? ` · ${fr(s.distance_km, 1)} km` : ''}`;
+// Une sortie enregistrée le jour d'une séance prévue la valide automatiquement (uniquement une fois le serveur lu).
+function autoMatchProgram() {
+  if (!PROGRAM) return false; const today = dayKey(NOW); let changed = false;
+  const used = new Set(PROGRAM.sessions.map(s => s.activityId).filter(Boolean));
+  for (const s of PROGRAM.sessions) {
+    if (s.status !== 'planned' || s.date > today || ['renfo', 'marche'].includes(s.type)) continue;
+    const run = RUNS.find(a => dayKey(a._d) === s.date && !used.has(a.id));
+    if (run) { s.status = 'done'; s.activityId = run.id; used.add(run.id); changed = true; }
+  }
+  if (changed) saveProgram(PROGRAM);
+  return changed;
+}
+// ---------------------------------------------------------------------------- accueil : la prochaine étape
+function renderNextCard() {
+  const box = $('nextCard'); const today = dayKey(NOW);
+  const ranToday = RUNS.filter(a => dayKey(a._d) === today).pop();
+  const last = RUNS[RUNS.length - 1]; const since = last ? Math.floor((startOfDay(NOW) - startOfDay(last._d)) / DAY) : null;
+  if (!PROGRAM) {
+    const txt = !last ? 'Tes sorties apparaîtront ici après la première synchronisation.' : since === 0 ? 'Sortie faite aujourd’hui. Demain : repos ou marche.' : since >= 4 ? `${since} jours sans courir : une sortie facile de 20 à 30 minutes relancerait la machine.` : since === 1 ? 'Tu as couru hier : aujourd’hui, repos ou footing très léger.' : 'Pas de séance prévue.';
+    box.innerHTML = `<div class="nexthead"><span class="eyebrow">Ta prochaine étape</span></div><h2>${esc(txt)}</h2><p>Tu n’as pas encore de programme. Hermes peut t’en construire un à partir de tes données et de ton objectif.</p><div class="nextbtns"><a class="btn primary" href="#programme">Créer mon programme</a></div>`;
+    box.className = 'card nextcard'; return;
+  }
+  const sessions = PROGRAM.sessions.slice().sort((a, b) => a.date.localeCompare(b.date));
+  const todays = sessions.filter(s => s.date === today && s.status === 'planned');
+  const next = sessions.find(s => s.date > today && s.status === 'planned');
+  const wk = dayKey(monday(NOW)), wkEnd = dayKey(addDays(monday(NOW), 6));
+  const week = sessions.filter(s => s.date >= wk && s.date <= wkEnd && s.status !== 'skipped'); const weekDone = week.filter(s => s.status === 'done').length;
+  const prog = week.length ? `<span class="nextweek">${weekDone}/${week.length} séance${week.length > 1 ? 's' : ''} cette semaine</span>` : '';
+  const when = s => { const d = Math.round((startOfDay(localDay(s.date)) - startOfDay(NOW)) / DAY); return d === 1 ? 'demain' : cap(fmtDate(localDay(s.date), { weekday: 'long', day: 'numeric', month: 'long' })); };
+  const block = (s, lead) => `<div class="nexthead"><span class="eyebrow">${lead}</span>${prog}</div><h2><i class="dot t-${sessionType(s)}"></i>${esc(s.title)} <small>${sessionSize(s)}</small></h2>${sessionTarget(s) ? `<p class="ptarget">🎯 ${sessionTarget(s)}</p>` : ''}${s.notes ? `<p>${esc(s.notes)}</p>` : ''}<div class="nextbtns"><a class="btn primary" href="#programme">Voir la séance</a></div>`;
+  let cls = 'card nextcard';
+  if (todays.length) { box.innerHTML = block(todays[0], 'Aujourd’hui'); cls += ' is-today'; }
+  else if (ranToday) { const v = runVerdict(ranToday); box.innerHTML = `<div class="nexthead"><span class="eyebrow">Aujourd’hui</span>${prog}</div><h2>C’est fait : ${fmtKm(ranToday.distance_metres)} km en ${fmtDur(ranToday.duree_secondes)}.</h2><p>${v ? v.text + ' ' : ''}${next ? `Prochaine séance : <b>${esc(next.title)}</b>, ${when(next).toLowerCase()} (${sessionSize(next)}).` : 'Plus de séance prévue au programme.'}</p><div class="nextbtns"><a class="btn" href="#sortie/${esc(ranToday.id)}">Voir la sortie</a><a class="btn" href="#programme">Programme</a></div>`; cls += ' is-done'; }
+  else if (next) { box.innerHTML = block(next, `Repos aujourd’hui · prochaine séance ${when(next)}`); }
+  else { box.innerHTML = `<div class="nexthead"><span class="eyebrow">Ta prochaine étape</span></div><h2>Programme terminé 🎉</h2><p>Demande à Hermes le bilan et la suite.</p><div class="nextbtns"><a class="btn primary" href="#programme">Voir le programme</a></div>`; }
+  box.className = cls;
 }
 function renderWeekCard() {
   const wk = monday(NOW), runs = RUNS.filter(a => a._d >= wk);
@@ -393,6 +489,7 @@ function renderLastCard() {
   box.append(el('div', { html: `<h2>Dernière sortie</h2><div class="when">${esc(runTitle(a))} · ${esc(fmtDate(a._d, { weekday: 'long', day: 'numeric', month: 'long' }))}${days === 0 ? ' · aujourd’hui' : days === 1 ? ' · hier' : days < 0 ? '' : ` · il y a ${days} j`}</div>
     <div class="big">${fmtKm(a.distance_metres)}<small>km</small></div>
     <div class="row"><div><b>${fmtDur(a.duree_secondes)}</b> <span>durée</span></div><div><b>${fmtPace(a.allure_moyenne_sec_km)}</b> <span>/km</span></div>${a.fc_moyenne_bpm ? `<div><b>${Math.round(a.fc_moyenne_bpm)}</b> <span>bpm</span></div>` : ''}${a.denivele_positif_metres != null ? `<div><b>${fr(a.denivele_positif_metres)}</b> <span>m D+</span></div>` : ''}</div>
+    ${runVerdict(a) ? `<div class="verdict v-${runVerdict(a).k}">${verdictPill(a)}<span>${runVerdict(a).text}</span></div>` : ''}
     ${a._prs?.length ? `<div class="row">${a._prs.map(n => `<span class="pill pr">★ Record ${esc(n)}</span>`).join(' ')}</div>` : ''}` }), thumb(a));
   box.onclick = () => { location.hash = `sortie/${a.id}`; };
 }
@@ -455,7 +552,7 @@ function renderKpis() {
     ['Dénivelé positif', A.elev == null ? '—' : fr(A.elev), A.elev == null ? '' : 'm', delta(A.elev, B.elev, v => fr(v), false, ' m')],
     ['FC moyenne', A.hr ? fr(A.hr) : '—', A.hr ? 'bpm' : '', A.hr ? delta(A.hr, B.hr, v => fr(v), true, ' bpm') : '<div class="delta neutral">pas de cardio sur la période</div>'],
   ];
-  $('kpis').innerHTML = tiles.map(([l, v, u, d]) => `<div class="card kpi"><label>${l}</label><b>${v}${u ? `<small>${u}</small>` : ''}</b>${d}</div>`).join('');
+  $('kpis').innerHTML = tiles.map(([l, v, u, d], i) => `<div class="card kpi${i >= 4 ? ' adv' : ''}"><label>${l}</label><b>${v}${u ? `<small>${u}</small>` : ''}</b>${d}</div>`).join('');
 }
 function renderWeekly() {
   const d = periodDays(); const n = d ? clamp(Math.ceil(d / 7), 12, 52) : clamp(Math.ceil((NOW - (RUNS[0]?._d || NOW)) / (7 * DAY)) + 1, 12, 52);
@@ -524,7 +621,7 @@ function renderCoach() {
     const cadRuns = cur.filter(a => a.cadence_moyenne_pas_min), pr = runsInPeriod(1).filter(a => a.cadence_moyenne_pas_min);
     if (cadRuns.length) { const c = mean(cadRuns.map(a => a.cadence_moyenne_pas_min)), p = pr.length ? mean(pr.map(a => a.cadence_moyenne_pas_min)) : null; add('👟', `Cadence moyenne <b>${fr(c)} pas/min</b>${p ? ` (${signed(c - p, 0)} vs période précédente)` : ''}.${c < 160 ? ' Des pas un peu plus courts et plus fréquents (vers 165–175) réduisent souvent les chocs.' : c >= 170 ? ' Cadence déjà élevée, rien à changer.' : ''}`); }
     const efs = cur.filter(a => a.facteur_efficacite), efp = runsInPeriod(1).filter(a => a.facteur_efficacite);
-    if (efs.length >= 3 && efp.length >= 3 && state.period !== 'all') { const e1 = mean(efs.map(a => a.facteur_efficacite)), e0 = mean(efp.map(a => a.facteur_efficacite)); const pct = (e1 - e0) / e0 * 100; add(pct > 1 ? '💚' : '🔁', `Efficacité aérobie : <b>${fr(e1, 2)} m/min/bpm</b>, ${signed(pct, 1, ' %')} vs période précédente${pct > 1 ? ' — tu avances plus vite pour le même effort cardiaque.' : pct < -3 ? ' — fatigue, chaleur ou sorties plus dures peuvent l’expliquer.' : '.'}`, pct > 1 ? 'good' : ''); }
+    if (efs.length >= 3 && efp.length >= 3 && state.period !== 'all') { const e1 = mean(efs.map(a => a.facteur_efficacite)), e0 = mean(efp.map(a => a.facteur_efficacite)); const pct = (e1 - e0) / e0 * 100; add(pct > 1 ? '💚' : '🔁', pct > 1 ? `Pour un même effort cardiaque, tu avances <b>${fr(pct, 1)} % plus vite</b> que sur la période précédente : tu progresses.` : pct < -3 ? `Pour un même effort cardiaque, tu avances <b>${fr(-pct, 1)} % moins vite</b> que sur la période précédente : fatigue, chaleur ou sorties plus dures peuvent l’expliquer.` : `Ton efficacité (vitesse pour un même effort cardiaque) est stable par rapport à la période précédente.`, pct > 1 ? 'good' : ''); }
     const drifts = cur.map(a => a.derive_cardiaque_pct).filter(Number.isFinite);
     if (drifts.length >= 2) { const m = mean(drifts); add('📉', `Dérive cardiaque moyenne <b>${fr(m, 1)} %</b> sur les sorties longues.${m < 5 ? ' Sous 5 % : ton allure facile est bien calibrée.' : ' Au-dessus de 5 % : hydratation, chaleur ou allure un peu trop rapide en début de sortie.'}`); }
   } else add('🗓️', `Aucune sortie sur ${periodLabel()}. Élargis la période ou lance une synchronisation.`);
@@ -539,7 +636,12 @@ function renderCoach() {
   const rhr = hd.map(d => d.v.fc_repos_nuit_bpm).filter(Number.isFinite);
   if (rhr.length >= 10) { const recent = mean(rhr.slice(-3)), base = mean(rhr.slice(0, -3)); const diff = recent - base; add(diff >= 4 ? '⚠️' : '🫀', `FC de repos nocturne <b>${fr(recent)} bpm</b> sur les 3 dernières nuits (${signed(diff, 1, ' bpm')} vs tes nuits précédentes).${diff >= 4 ? ' Une hausse durable signale souvent fatigue, stress ou début de maladie : lève le pied.' : diff <= -2 ? ' En baisse : bon signe d’adaptation.' : ''}`, diff >= 4 ? 'warn' : ''); }
   const last = RUNS[RUNS.length - 1]; if (last) { const since = Math.floor((startOfDay(NOW) - startOfDay(last._d)) / DAY); if (since >= 5) add('⏳', `${since} jours sans courir. Reprendre en douceur : la condition baisse lentement, mais les tendons aiment la régularité.`); }
-  $('coachFacts').innerHTML = facts.map(f => `<li class="${f.cls}"><i>${f.icon}</i><div>${f.html}</div></li>`).join('') || '<li><i>🙂</i><div>Rien à signaler.</div></li>';
+  // l'essentiel d'abord : alertes, puis bonnes nouvelles, puis le reste ; trois lignes visibles, le reste replié
+  const rank = f => f.cls === 'warn' ? 0 : f.cls === 'good' ? 1 : 2; const ordered = facts.map((f, i) => ({ f, i })).sort((a, b) => rank(a.f) - rank(b.f) || a.i - b.i).map(x => x.f);
+  const li = f => `<li class="${f.cls}"><i>${f.icon}</i><div>${f.html}</div></li>`;
+  $('coachFacts').innerHTML = ordered.slice(0, 3).map(li).join('') || '<li><i>🙂</i><div>Rien à signaler.</div></li>';
+  const more = $('moreFacts'); more.hidden = ordered.length <= 3; more.open = false;
+  more.innerHTML = ordered.length > 3 ? `<summary>${ordered.length - 3} autre${ordered.length - 3 > 1 ? 's' : ''} observation${ordered.length - 3 > 1 ? 's' : ''}</summary><ul class="facts">${ordered.slice(3).map(li).join('')}</ul>` : '';
 }
 
 // ============================================================================ VUE : PROGRESSION
@@ -574,8 +676,9 @@ function renderProgress() {
   const cad = cur.filter(a => a.cadence_moyenne_pas_min);
   if (cad.length < 2) empty($('cadenceChart'), 'Pas de cadence dans tes fichiers sur la période.');
   else lineChart($('cadenceChart'), [{ label: 'Cadence', color: cssVar('--s-cad'), pts: cad.map(a => ({ x: +a._d, y: a.cadence_moyenne_pas_min, a })), r: () => 4 }, trendSeries(cad.map(a => ({ x: +a._d, y: a.cadence_moyenne_pas_min })))].filter(Boolean), { yFmt: v => fr(v), xLabels: xl, tipFn: pt => pt.a ? runTip(pt.a) + `<div class="row"><span>Cadence</span><span>${fr(pt.a.cadence_moyenne_pas_min)} pas/min</span></div>` : `<div>tendance ${fr(pt.y)}</div>` });
-  renderMonthTable(); renderHabits(cur); renderHealth();
+  renderMonthTable(); renderHabits(cur);
 }
+function renderSante() { renderHealth(); }
 // ---------------------------------------------------------------------------- santé (Health Sync : sommeil, FC, pas, VO2max)
 const HEALTH = DB.sante || {};
 const fmtHM = s => { if (s == null) return '—'; const m = Math.round(s / 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
@@ -655,7 +758,7 @@ function renderRuns() {
   for (const a of list) {
     if (state.sort === 'date') { const mk = monthKey(a._d); if (mk !== lastMonth) { lastMonth = mk; box.append(el('div', { class: 'monthsep' }, cap(fmtDate(a._d, { month: 'long', year: 'numeric' })))); } }
     const card = el('article', { class: 'card run', tabindex: '0', role: 'link' });
-    card.append(thumb(a, 62), el('div', { html: `<h3>${esc(runTitle(a))}${a._prs?.length ? a._prs.slice(0, 2).map(n => `<span class="pill pr">★ ${esc(n)}</span>`).join('') : ''}${!a.course ? `<span class="pill type">${esc(typeLabel(a.type))}</span>` : ''}${noteOf(a)?.type_seance ? `<span class="pill type">${esc(SEANCES[noteOf(a).type_seance] || noteOf(a).type_seance)}</span>` : ''}${noteOf(a)?.rpe ? `<span class="pill type">effort ${noteOf(a).rpe}/10</span>` : ''}</h3><div class="meta">${esc(fmtDate(a._d, { weekday: 'long', day: 'numeric', month: 'long' }))} à ${esc(fmtDate(a._d, { hour: '2-digit', minute: '2-digit' }))}${a.appareil ? ` · ${esc(a.appareil)}` : ''}</div>
+    card.append(thumb(a, 62), el('div', { html: `<h3>${esc(runTitle(a))}${a._prs?.length ? a._prs.slice(0, 2).map(n => `<span class="pill pr">★ ${esc(n)}</span>`).join('') : ''}${!a.course ? `<span class="pill type">${esc(typeLabel(a.type))}</span>` : ''}${verdictPill(a)}${noteOf(a)?.type_seance ? `<span class="pill type">${esc(SEANCES[noteOf(a).type_seance] || noteOf(a).type_seance)}</span>` : ''}${noteOf(a)?.rpe ? `<span class="pill type">effort ${noteOf(a).rpe}/10</span>` : ''}</h3><div class="meta">${esc(fmtDate(a._d, { weekday: 'long', day: 'numeric', month: 'long' }))} à ${esc(fmtDate(a._d, { hour: '2-digit', minute: '2-digit' }))}${a.appareil ? ` · ${esc(a.appareil)}` : ''}</div>
       <div class="stats"><div><b>${fmtKm(a.distance_metres)} km</b><span>distance</span></div><div><b>${fmtDur(a.duree_secondes)}</b><span>durée</span></div><div><b>${fmtPace(a.allure_moyenne_sec_km)}</b><span>/km</span></div>${a.fc_moyenne_bpm ? `<div><b>${Math.round(a.fc_moyenne_bpm)}</b><span>bpm</span></div>` : ''}${a.denivele_positif_metres != null ? `<div><b>${fr(a.denivele_positif_metres)} m</b><span>D+</span></div>` : ''}${a.cadence_moyenne_pas_min ? `<div><b>${fr(a.cadence_moyenne_pas_min)}</b><span>pas/min</span></div>` : ''}</div>` }), el('div', { class: 'chev' }, '›'));
     const go = () => { location.hash = `sortie/${a.id}`; };
     card.addEventListener('click', go); card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
@@ -692,7 +795,11 @@ function renderDetail() {
     a.marche_secondes >= 30 ? ['Marche', fmtDur(a.marche_secondes), '', `${a.marche_segments} passage${a.marche_segments > 1 ? 's' : ''} · ${Math.round(a.marche_secondes / Math.max(1, a.duree_secondes) * 100)} % du temps`] : null,
     a.puissance_moyenne_w ? ['Puissance', fr(a.puissance_moyenne_w), 'W', 'moyenne'] : null,
   ].filter(Boolean);
-  box.append(el('div', { class: 'dstats', html: stats.map(([l, v, u, s]) => `<div class="card dstat"><label>${l}</label><b>${v}${u ? `<small>${u}</small>` : ''}</b>${s ? `<div class="sub">${esc(s)}</div>` : ''}</div>`).join('') }));
+  const v = a.course ? runVerdict(a) : null;
+  if (v) box.append(el('div', { class: `card verdictbar v-${v.k}`, html: `${verdictPill(a)}<span>${v.text}</span>${help('zones')}` }));
+  const ADV = new Set(['Allure ajustée', 'Calories', 'Charge', 'Dérive cardiaque', 'Cadence', 'Puissance', 'Température']);
+  const TIP = { 'Allure ajustée': 'gap', Charge: 'charge', 'Dérive cardiaque': 'derive', Cadence: 'cadence' };
+  box.append(el('div', { class: 'dstats', html: stats.map(([l, v, u, s]) => `<div class="card dstat${ADV.has(l) ? ' adv' : ''}"><label>${l}${TIP[l] ? help(TIP[l]) : ''}</label><b>${v}${u ? `<small>${u}</small>` : ''}</b>${s ? `<div class="sub">${esc(s)}</div>` : ''}</div>`).join('') }));
   if (a.course) { const noteCard = el('div', { class: 'card panel notecard' }); box.append(noteCard); renderNote(noteCard, a); }
   // carte + flux
   const mapCard = el('div', { class: 'card mapcard' });
@@ -715,7 +822,7 @@ function renderNote(card, a) {
   const n = noteOf(a) || {};
   card.innerHTML = `<div class="panelhead"><div><h2>Séance &amp; ressenti</h2><p>Ce que la montre ne sait pas : le type de séance, l’effort perçu, tes sensations.</p></div></div>`;
   const f = el('form', { class: 'form noteform', html: `<div class="f"><label for="n_type">Type de séance</label><select id="n_type" name="type_seance"><option value="">Non précisé</option>${Object.entries(SEANCES).map(([k, v]) => `<option value="${k}"${n.type_seance === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
-    <div class="f"><label for="n_rpe">Effort perçu <span id="n_rpe_txt" class="muted">${n.rpe ? `${n.rpe}/10 · ${RPE_LABEL[n.rpe]}` : 'non noté'}</span></label><input id="n_rpe" name="rpe" type="range" min="0" max="10" step="1" value="${n.rpe || 0}"></div>
+    <div class="f"><label for="n_rpe">Effort perçu${help('rpe')} <span id="n_rpe_txt" class="muted">${n.rpe ? `${n.rpe}/10 · ${RPE_LABEL[n.rpe]}` : 'non noté'}</span></label><input id="n_rpe" name="rpe" type="range" min="0" max="10" step="1" value="${n.rpe || 0}"></div>
     <div class="f full"><label for="n_note">Note</label><textarea id="n_note" name="note" maxlength="1000" rows="2" placeholder="Jambes lourdes, belle lumière, point de côté au 3ᵉ km…">${esc(n.note || '')}</textarea></div>
     <div class="fbtns"><button class="btn primary" type="submit">Enregistrer</button></div>` });
   card.append(f);
@@ -824,11 +931,11 @@ function renderSplits(card, a) {
   if (laps.length) { tabs.append(el('button', { class: 'on', onclick: e => { tabs.querySelectorAll('button').forEach(b => b.classList.remove('on')); e.target.classList.add('on'); showSplits(); } }, 'Kilomètres'), el('button', { onclick: e => { tabs.querySelectorAll('button').forEach(b => b.classList.remove('on')); e.target.classList.add('on'); showLaps(); } }, `Tours de la montre (${laps.length})`)); head.append(tabs); }
   showSplits();
   // meilleurs efforts de la sortie
-  if (a.meilleurs_efforts?.length) card.append(el('div', { html: `<div class="panelhead" style="margin-top:18px"><div><h2>Meilleurs efforts de la sortie</h2><p>Segment continu le plus rapide trouvé pour chaque distance.</p></div></div><div class="tablewrap"><table><thead><tr><th>Distance</th><th class="r">Temps</th><th class="r">Allure</th><th class="r">Départ</th><th></th></tr></thead><tbody>${a.meilleurs_efforts.map(e => { const pr = PR[e.nom]; const isPr = pr && pr.run === a; const diff = pr && !isPr ? e.duree_secondes - pr.t : null; return `<tr><td>${esc(e.nom)}</td><td class="r">${fmtClock(e.duree_secondes)}</td><td class="r">${fmtPace(e.allure_sec_km)}</td><td class="r muted">km ${fr(e.debut_metres / 1000, 1)}</td><td class="r">${isPr ? '<span class="pill pr">★ Record</span>' : diff != null ? `<span class="muted">${signed(diff, 0, ' s')} vs record</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` }));
+  if (a.meilleurs_efforts?.length) card.append(el('div', { class: 'adv', html: `<div class="panelhead" style="margin-top:18px"><div><h2>Meilleurs efforts de la sortie</h2><p>Segment continu le plus rapide trouvé pour chaque distance.</p></div></div><div class="tablewrap"><table><thead><tr><th>Distance</th><th class="r">Temps</th><th class="r">Allure</th><th class="r">Départ</th><th></th></tr></thead><tbody>${a.meilleurs_efforts.map(e => { const pr = PR[e.nom]; const isPr = pr && pr.run === a; const diff = pr && !isPr ? e.duree_secondes - pr.t : null; return `<tr><td>${esc(e.nom)}</td><td class="r">${fmtClock(e.duree_secondes)}</td><td class="r">${fmtPace(e.allure_sec_km)}</td><td class="r muted">km ${fr(e.debut_metres / 1000, 1)}</td><td class="r">${isPr ? '<span class="pill pr">★ Record</span>' : diff != null ? `<span class="muted">${signed(diff, 0, ' s')} vs record</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` }));
 }
 function renderRunZones(card, a) {
   const z = a._zones; const tot = z ? sum(z) : 0;
-  card.innerHTML = `<div class="panelhead"><div><h2>Zones cardiaques</h2><p>${HR.bounds ? `Répartition du temps selon ${HR.method === 'seuil' ? 'ta FC seuil' : HR.method === 'karvonen' ? 'ta réserve cardiaque' : 'ta FC max'} (${HR.method === 'seuil' ? HR.lthr : HR.max}${HR.maxEst ? ', estimée' : ''}).` : 'Configure ta FC max dans Réglages pour voir les zones.'}</p></div></div>`;
+  card.innerHTML = `<div class="panelhead"><div><h2>Zones cardiaques${help('zones')}</h2><p>${HR.bounds ? `Répartition du temps selon ${HR.method === 'seuil' ? 'ta FC seuil' : HR.method === 'karvonen' ? 'ta réserve cardiaque' : 'ta FC max'} (${HR.method === 'seuil' ? HR.lthr : HR.max}${HR.maxEst ? ', estimée' : ''}).` : 'Configure ta FC max dans Réglages pour voir les zones.'}</p></div></div>`;
   if (!z || !tot) { card.append(el('div', { class: 'empty', style: 'min-height:80px' }, a.fc_moyenne_bpm ? 'Zones indisponibles pour cette sortie.' : 'Pas de fréquence cardiaque dans ce fichier.')); return; }
   const bars = el('div', { class: 'zonebars' });
   z.forEach((sec, i) => bars.append(el('div', { class: 'zonebar', html: `<span class="nm">Z${i + 1}</span><span class="track"><i style="width:${sec / tot * 100}%;background:var(--z${i + 1})"></i></span><span class="num">${fmtDur(sec)}</span><span class="pct">${Math.round(sec / tot * 100)} %</span>` })));
@@ -916,9 +1023,9 @@ function makeProgram(startDate, dayA, dayB, weekendDay) {
     const offset = (jsDay + 6) % 7;
     const date = dayKey(addDays(localDay(startDate), wi * 7 + offset));
     sessions.push({ id: `p-${Date.now().toString(36)}-${wi}-${slot}-${Math.random().toString(36).slice(2, 7)}`, date, minutes,
-      title: slot === 2 ? 'Sortie longue facile' : 'Footing facile', notes: PROGRAM_NOTES, status: 'planned', activityId: null });
+      type: slot === 2 ? 'longue' : 'facile', title: slot === 2 ? 'Sortie longue facile' : 'Footing facile', notes: PROGRAM_NOTES, status: 'planned', activityId: null });
   }));
-  return { version: 1, createdAt: new Date().toISOString(), startDate, sessions };
+  return { version: 2, titre: 'Plan de démarrage — 8 semaines', objectif: 'Installer la régularité : deux puis trois sorties faciles par semaine.', auteur: 'manuel', createdAt: new Date().toISOString(), startDate, sessions };
 }
 function programCandidates(s) {
   const target = startOfDay(localDay(s.date));
@@ -932,112 +1039,119 @@ async function importProgramBackup(input) {
     const raw = JSON.parse(await file.text()), src = raw?.program;
     if (raw?.schema !== 'allure-programme' || raw.version !== 1 || !src || !Array.isArray(src.sessions) || src.sessions.length > 300 || !validDayKey(src.startDate)) throw new Error('Format de sauvegarde ALLURE invalide.');
     const sessions = src.sessions.map((s, i) => {
-      const minutes = Number(s.minutes); if (!validDayKey(s.date) || !Number.isFinite(minutes) || minutes < 10 || minutes > 180 || !['planned', 'done', 'skipped'].includes(s.status)) throw new Error(`Séance ${i + 1} invalide.`);
-      if (![0, 6].includes(localDay(s.date).getDay()) && minutes > 45) throw new Error(`Séance ${i + 1} dépasse 45 minutes en semaine.`);
+      const minutes = Number(s.minutes); if (!validDayKey(s.date) || !Number.isFinite(minutes) || minutes < 5 || minutes > 300 || !['planned', 'done', 'skipped'].includes(s.status)) throw new Error(`Séance ${i + 1} invalide.`);
       const activityId = RUNS.some(a => a.id === s.activityId) ? s.activityId : null;
-      return { id: String(s.id || `import-${Date.now()}-${i}`).slice(0, 80), date: s.date, minutes, title: String(s.title || 'Footing facile').slice(0, 80), notes: String(s.notes || '').slice(0, 500), status: s.status, activityId };
+      return { ...s, id: String(s.id || `import-${Date.now()}-${i}`).slice(0, 80), date: s.date, minutes, title: String(s.title || 'Footing facile').slice(0, 80), notes: String(s.notes || '').slice(0, 800), status: s.status, activityId };
     });
-    if (saveProgram({ version: 1, createdAt: src.createdAt || new Date().toISOString(), startDate: src.startDate, sessions })) { toast('Programme importé.'); renderProgramme(); }
+    if (saveProgram({ ...src, version: 2, createdAt: src.createdAt || new Date().toISOString(), startDate: src.startDate, sessions })) { toast('Programme importé.'); renderProgramme(); }
   } catch (err) { toast(err.message || 'Import impossible.'); }
   input.value = '';
 }
+function hermesCard(hasPlan) {
+  const prompts = hasPlan ? [
+    'Fais le bilan de ma semaine par rapport à mon programme ALLURE et dis-moi quoi ajuster.',
+    'Adapte mon programme ALLURE : cette semaine je ne peux courir que … (précise tes jours).',
+    'Mon objectif a changé : … Reconstruis mon programme ALLURE à partir d’aujourd’hui.',
+  ] : [
+    'Crée-moi un programme de course personnalisé dans ALLURE. Regarde mes données, pose-moi tes questions, puis propose un plan.',
+    'Je veux préparer une course de … km le … . Construis-moi un programme ALLURE adapté à mon niveau.',
+  ];
+  const card = el('div', { class: 'card panel hermescard', html: `<div class="panelhead"><div><h2>${hasPlan ? 'Ajuster avec Hermes' : 'Construire ton programme avec Hermes'}</h2><p>Hermes lit tes sorties, ton sommeil et ton objectif, te pose quelques questions, puis écrit le plan ici. Écris-lui sur Discord, par exemple :</p></div></div><div class="prompts">${prompts.map(t => `<div class="prompt"><span>${esc(t)}</span><button class="btn" type="button" data-copy="${esc(t)}">Copier</button></div>`).join('')}</div><p class="program-muted">Le plan apparaît ici dès qu’Hermes l’a enregistré (recharge la page). Chaque dimanche soir, il t’envoie le bilan de la semaine et propose la suite ; rien n’est modifié sans ton accord.</p>` });
+  card.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Copié : colle-le dans ta conversation avec Hermes.'); } catch (e) { toast('Copie impossible : sélectionne le texte à la main.'); } });
+  return card;
+}
+function sessionCard(s) {
+  const st = sessionState(s); const run = s.activityId ? RUNS.find(a => a.id === s.activityId) : null; const target = sessionTarget(s);
+  const candidates = programCandidates(s);
+  const assoc = `<option value="">Pas de sortie associée</option>` + candidates.map(a => `<option value="${esc(a.id)}"${a.id === s.activityId ? ' selected' : ''}>${esc(fmtDate(a._d, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${fmtKm(a.distance_metres)} km · ${fmtDur(a.duree_secondes)}</option>`).join('');
+  const card = el('article', { class: `psession st-${st}` });
+  card.innerHTML = `<div class="phead"><div><span class="pdate">${esc(cap(fmtDate(localDay(s.date), { weekday: 'long', day: 'numeric', month: 'long' })))}</span><h3><i class="dot t-${sessionType(s)}"></i>${esc(s.title)}</h3><div class="pmeta">${sessionSize(s)} · ${esc(P_TYPES[sessionType(s)])}</div></div><span class="pstate">${STATE_LABEL[st]}</span></div>
+    ${target ? `<p class="ptarget">🎯 ${target}</p>` : ''}
+    ${Array.isArray(s.etapes) && s.etapes.length ? `<ol class="psteps">${s.etapes.map(x => `<li><b>${esc(x.label)}</b>${x.minutes ? ` <span>${fr(x.minutes)} min</span>` : ''}${x.detail ? ` — ${esc(x.detail)}` : ''}</li>`).join('')}</ol>` : ''}
+    ${s.notes ? `<p class="pnote">${esc(s.notes)}</p>` : ''}
+    ${s.pourquoi ? `<p class="pwhy"><b>Pourquoi :</b> ${esc(s.pourquoi)}</p>` : ''}
+    ${run ? `<a class="prun" href="#sortie/${esc(run.id)}">✓ ${fmtKm(run.distance_metres)} km en ${fmtDur(run.duree_secondes)} · ${fmtPace(run.allure_moyenne_sec_km, true)} ${verdictPill(run)}</a>` : ''}
+    <div class="pactions"><button class="btn${st === 'today' || st === 'missed' ? ' primary' : ''}" type="button" data-action="toggle" data-id="${esc(s.id)}">${s.status === 'done' ? 'Annuler « faite »' : 'Marquer faite'}</button>${s.status === 'planned' ? `<button class="btn" type="button" data-action="skip" data-id="${esc(s.id)}">Passer</button>` : ''}
+    <details class="pedit"><summary>Modifier</summary><form class="form program-edit" data-id="${esc(s.id)}"><div class="f"><label>Date</label><input name="date" type="date" value="${esc(s.date)}" required></div><div class="f"><label>Durée (min)</label><input name="minutes" type="number" min="5" max="300" step="5" value="${s.minutes}" required></div><div class="f"><label>Séance</label><input name="title" maxlength="80" value="${esc(s.title)}" required></div><div class="f"><label>Sortie associée</label><select name="activityId">${assoc}</select></div><div class="f full"><label>Consigne</label><textarea name="notes" maxlength="800" rows="2">${esc(s.notes || '')}</textarea></div><div class="fbtns"><button class="btn primary" type="submit">Enregistrer</button><button class="btn danger" type="button" data-action="delete" data-id="${esc(s.id)}">Retirer la séance</button></div></form></details></div>`;
+  return card;
+}
+function quickStartCard() {
+  const setup = el('details', { class: 'card panel ptools' });
+  const weekdays = [[1, 'Lundi'], [2, 'Mardi'], [3, 'Mercredi'], [4, 'Jeudi'], [5, 'Vendredi']];
+  const dayOpts = (values, selected) => values.map(([v, label]) => `<option value="${v}"${v === selected ? ' selected' : ''}>${label}</option>`).join('');
+  setup.innerHTML = `<summary>Sans Hermes : plan de démarrage de 8 semaines</summary><p class="program-muted">Un plan générique : deux footings faciles par semaine, puis trois ; dernière semaine allégée. Pas de fractionné.</p>`;
+  const form = el('form', { class: 'form program-create', html: `<div class="f"><label for="planStart">Début (lundi)</label><input id="planStart" name="start" type="date" value="${dayKey(nextPlanMonday())}" required></div><div class="f"><label for="planDayA">Premier footing en semaine</label><select id="planDayA" name="dayA">${dayOpts(weekdays, 2)}</select></div><div class="f"><label for="planDayB">Deuxième footing en semaine</label><select id="planDayB" name="dayB">${dayOpts(weekdays, 4)}</select></div><div class="f"><label for="planWeekend">Sortie du week-end</label><select id="planWeekend" name="weekend">${dayOpts([[6, 'Samedi'], [0, 'Dimanche']], 0)}</select></div><div class="fbtns"><button class="btn" type="submit">Créer ce plan</button><button class="btn" type="button" id="programImportButton">Importer une sauvegarde</button><input id="programImportFile" type="file" accept="application/json,.json" hidden></div>` });
+  form.onsubmit = e => {
+    e.preventDefault(); const fd = new FormData(form); const start = fd.get('start'), a = Number(fd.get('dayA')), b = Number(fd.get('dayB')), w = Number(fd.get('weekend'));
+    if (!validDayKey(start) || localDay(start).getDay() !== 1) return toast('Choisis un lundi valide pour le début.');
+    if (a === b) return toast('Choisis deux jours différents en semaine.');
+    saveProgram(makeProgram(start, a, b, w)); toast('Programme créé.'); renderProgramme();
+  };
+  setup.append(form);
+  form.querySelector('#programImportButton').onclick = () => form.querySelector('#programImportFile').click();
+  form.querySelector('#programImportFile').onchange = e => importProgramBackup(e.currentTarget);
+  return setup;
+}
 function renderProgramme() {
   const host = $('programmePanel'); host.innerHTML = '';
-  const last84 = RUNS.filter(a => NOW - a._d <= 84 * DAY);
-  if (!PROGRAM) {
-    const grid = el('div', { class: 'grid two program-intro' });
-    grid.append(el('div', { class: 'card panel', html: `<div class="panelhead"><div><h2>Installer la régularité</h2><p>Un plan de 8 semaines, construit autour de tes créneaux.</p></div></div><p>Les deux premières semaines comportent deux footings faciles. La troisième séance arrive progressivement ; la dernière semaine est allégée. Pas de fractionné prévu pour l’instant : la priorité est d’enchaîner sans brusquer la progression.</p><p class="program-muted">Référence du carnet : ${last84.length} sortie(s) de course enregistrée(s) sur les 12 dernières semaines. Les données de Health / Watchletic restent la source du suivi.</p>` }));
-    const setup = el('div', { class: 'card panel' });
-    setup.append(el('div', { class: 'panelhead', html: '<div><h2>Créer mon programme</h2><p>Jours et date de départ modifiables.</p></div>' }));
-    const weekdays = [[1, 'Lundi'], [2, 'Mardi'], [3, 'Mercredi'], [4, 'Jeudi'], [5, 'Vendredi']];
-    const dayOpts = (values, selected) => values.map(([v, label]) => `<option value="${v}"${v === selected ? ' selected' : ''}>${label}</option>`).join('');
-    const form = el('form', { class: 'form program-create', html: `<div class="f"><label for="planStart">Début (lundi)</label><input id="planStart" name="start" type="date" value="${dayKey(nextPlanMonday())}" required><small>Le programme dure huit semaines.</small></div><div class="f"><label for="planDayA">Premier footing en semaine</label><select id="planDayA" name="dayA">${dayOpts(weekdays, 2)}</select><small>Jusqu’à 45 minutes disponibles.</small></div><div class="f"><label for="planDayB">Deuxième footing en semaine</label><select id="planDayB" name="dayB">${dayOpts(weekdays, 4)}</select><small>Ajouté à partir de la 3ᵉ semaine.</small></div><div class="f"><label for="planWeekend">Sortie du week-end</label><select id="planWeekend" name="weekend">${dayOpts([[6, 'Samedi'], [0, 'Dimanche']], 0)}</select><small>La sortie la plus longue, en restant facile.</small></div><div class="fbtns"><button class="btn primary" type="submit">Créer le plan de 8 semaines</button></div>` });
-    form.onsubmit = e => {
-      e.preventDefault(); const fd = new FormData(form); const start = fd.get('start'), a = Number(fd.get('dayA')), b = Number(fd.get('dayB')), w = Number(fd.get('weekend'));
-      if (!validDayKey(start) || localDay(start).getDay() !== 1) return toast('Choisis un lundi valide pour le début.');
-      if (a === b || a === w || b === w) return toast('Choisis trois jours différents.');
-      const next = makeProgram(start, a, b, w); if (saveProgram(next)) { toast('Programme créé et enregistré sur le serveur.'); renderProgramme(); }
-    };
-    setup.append(form); grid.append(setup); host.append(grid);
-    const restore = el('div', { class: 'program-toolbar' });
-    restore.append(el('button', { class: 'btn', id: 'programImportButton', type: 'button' }, 'Importer une sauvegarde'));
-    restore.append(el('input', { id: 'programImportFile', type: 'file', accept: 'application/json,.json', hidden: 'hidden' }));
-    host.append(restore);
-    $('programImportButton').onclick = () => $('programImportFile').click();
-    $('programImportFile').onchange = e => importProgramBackup(e.currentTarget);
-    return;
-  }
-
-  const sorted = PROGRAM.sessions.slice().sort((a, b) => a.date.localeCompare(b.date));
-  const start = localDay(PROGRAM.startDate || sorted[0]?.date || dayKey(NOW));
-  const activeWeekStart = monday(NOW), activeWeekEnd = addDays(activeWeekStart, 7);
-  const thisWeek = sorted.filter(s => localDay(s.date) >= activeWeekStart && localDay(s.date) < activeWeekEnd);
-  const done = sorted.filter(s => s.status === 'done').length;
-  const thisWeekDone = thisWeek.filter(s => s.status === 'done').length;
-  const nextCount = sorted.filter(s => s.status === 'planned' && localDay(s.date) >= startOfDay(NOW)).length;
-  const percent = sorted.length ? Math.round(done / sorted.length * 100) : 0;
-  const summary = el('div', { class: 'card panel program-summary', html: `<div class="program-summary-top"><div><div class="eyebrow">Plan de 8 semaines</div><h2>${fmtDate(start, { day: 'numeric', month: 'long' })} → ${fmtDate(addDays(start, 55), { day: 'numeric', month: 'long', year: 'numeric' })}</h2><p>Footings faciles · deux séances au départ, puis trois · semaine 8 allégée.</p></div><div class="program-count"><b>${thisWeek.length ? `${thisWeekDone}/${thisWeek.length}` : nextCount}</b><span>${thisWeek.length ? 'séances validées cette semaine' : 'séances à venir'}</span></div></div><div class="program-progress"><i style="width:${percent}%"></i></div><div class="program-muted">${done} séance(s) validée(s) sur ${sorted.length} · enregistrées sur le serveur.</div>` });
-  host.append(summary);
-  const toolbar = el('div', { class: 'program-toolbar' });
-  toolbar.append(el('button', { class: 'btn', id: 'programExport', type: 'button' }, 'Exporter la sauvegarde'));
-  toolbar.append(el('button', { class: 'btn', id: 'programImportButton', type: 'button' }, 'Importer une sauvegarde'));
-  toolbar.append(el('input', { id: 'programImportFile', type: 'file', accept: 'application/json,.json', hidden: 'hidden' }));
-  toolbar.append(el('button', { class: 'btn danger', id: 'programDelete', type: 'button' }, 'Supprimer le programme'));
-  host.append(toolbar);
-  $('programExport').onclick = () => {
-    const blob = new Blob([JSON.stringify({ schema: 'allure-programme', version: 1, exportedAt: new Date().toISOString(), program: PROGRAM }, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob), a = el('a', { href: url, download: 'allure-programme.json' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); toast('Sauvegarde du programme exportée.');
+  if (!PROGRAM) { host.append(hermesCard(false), quickStartCard()); return; }
+  const today = dayKey(NOW); const sorted = PROGRAM.sessions.slice().sort((a, b) => a.date.localeCompare(b.date));
+  if (!sorted.length) { host.append(hermesCard(false), quickStartCard()); return; }
+  const start = localDay(PROGRAM.startDate || sorted[0].date), end = localDay(sorted[sorted.length - 1].date);
+  const totalWeeks = Math.max(1, Math.round((monday(end) - monday(start)) / (7 * DAY)) + 1), curWeek = clamp(Math.round((monday(NOW) - monday(start)) / (7 * DAY)) + 1, 1, totalWeeks);
+  const done = sorted.filter(s => s.status === 'done').length; const due = sorted.filter(s => s.date <= today && s.status !== 'skipped'), doneDue = due.filter(s => s.status === 'done').length;
+  const weekKey = s => dayKey(monday(localDay(s.date))); const thisKey = dayKey(monday(NOW));
+  const theme = k => (PROGRAM.semaines || []).find(w => w.debut === k) || {};
+  // --- en-tête
+  host.append(el('div', { class: 'card panel program-summary', html: `<div class="program-summary-top"><div><div class="eyebrow">${PROGRAM.auteur === 'hermes' ? 'Conçu avec Hermes' : 'Programme'} · semaine ${curWeek} sur ${totalWeeks}</div><h2>${esc(PROGRAM.titre || 'Mon programme')}</h2>${PROGRAM.objectif ? `<p>${esc(PROGRAM.objectif)}</p>` : ''}</div><div class="program-count"><b>${due.length ? Math.round(doneDue / due.length * 100) + ' %' : '—'}</b><span>des séances prévues<br>jusqu’ici sont faites</span></div></div><div class="program-progress"><i style="width:${Math.round(done / sorted.length * 100)}%"></i></div><div class="program-muted">${done} séance${done > 1 ? 's' : ''} faite${done > 1 ? 's' : ''} sur ${sorted.length} · du ${fmtDate(start, { day: 'numeric', month: 'long' })} au ${fmtDate(end, { day: 'numeric', month: 'long', year: 'numeric' })}${PROGRAM.maj ? ` · mis à jour le ${fmtDate(PROGRAM.maj, { day: 'numeric', month: 'short' })}` : ''}</div>${PROGRAM.resume ? `<details class="presume"><summary>La logique du plan</summary><p>${esc(PROGRAM.resume)}</p></details>` : ''}` }));
+  // --- la semaine en un coup d'œil
+  const strip = el('div', { class: 'card panel weekstrip' });
+  const th = theme(thisKey);
+  strip.innerHTML = `<div class="panelhead"><div><h2>Cette semaine${th.theme ? ` · ${esc(th.theme)}` : ''}</h2>${th.note ? `<p>${esc(th.note)}</p>` : ''}</div></div><div class="days">${[0, 1, 2, 3, 4, 5, 6].map(i => { const d = addDays(monday(NOW), i), k = dayKey(d); const ss = sorted.filter(s => s.date === k); const runs = RUNS.filter(a => dayKey(a._d) === k); return `<div class="day${k === today ? ' today' : ''}${k < today ? ' past' : ''}"><span class="dn">${fmtDate(d, { weekday: 'short' }).replace('.', '')}</span><span class="dd">${d.getDate()}</span>${ss.map(s => `<span class="chip st-${sessionState(s)}"><i class="dot t-${sessionType(s)}"></i>${fr(s.minutes)} min</span>`).join('') || (runs.length ? `<span class="chip st-done">✓ ${fmtKm(sum(runs.map(a => a.distance_metres)))} km</span>` : '<span class="chip rest">repos</span>')}</div>`; }).join('')}</div>`;
+  host.append(strip);
+  // --- séances de la semaine (ou la prochaine s'il n'y en a pas)
+  const thisWeek = sorted.filter(s => weekKey(s) === thisKey); const nextOne = sorted.find(s => s.date > today && s.status === 'planned');
+  const focus = thisWeek.length ? thisWeek : nextOne ? [nextOne] : [];
+  if (focus.length) { const box = el('div', { class: 'card panel psessions' }); box.append(el('div', { class: 'panelhead', html: `<div><h2>${thisWeek.length ? 'Tes séances de la semaine' : 'Ta prochaine séance'}</h2><p>La cible indique l’intensité à tenir ; en cas de douleur, on arrête.</p></div>` })); focus.forEach(s => box.append(sessionCard(s))); host.append(box); }
+  // --- suite et passé
+  const groups = new Map(); for (const s of sorted) { const k = weekKey(s); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); }
+  const weekBlock = (k, sessions) => { const wd = localDay(k), n = Math.round((monday(wd) - monday(start)) / (7 * DAY)) + 1, t = theme(k); const d = el('details', { class: 'card panel program-week' }); d.innerHTML = `<summary><span><b>Semaine ${n}${t.theme ? ` · ${esc(t.theme)}` : ''}</b><small>${esc(fmtDate(wd, { day: 'numeric', month: 'short' }))} – ${esc(fmtDate(addDays(wd, 6), { day: 'numeric', month: 'short' }))}</small></span><span class="program-week-count">${sessions.length} séance${sessions.length > 1 ? 's' : ''} · ${fmtHM(sum(sessions.map(s => s.minutes)) * 60)}${k < thisKey ? ` · ${sessions.filter(s => s.status === 'done').length} faite(s)` : ''}</span></summary>${t.note ? `<p class="program-muted">${esc(t.note)}</p>` : ''}`; sessions.forEach(s => d.append(sessionCard(s))); return d; };
+  const future = [...groups].filter(([k]) => k > thisKey), past = [...groups].filter(([k]) => k < thisKey);
+  if (future.length) { host.append(el('div', { class: 'monthsep' }, 'La suite')); future.forEach(([k, ss]) => host.append(weekBlock(k, ss))); }
+  if (past.length) { host.append(el('div', { class: 'monthsep' }, 'Semaines passées')); past.reverse().forEach(([k, ss]) => host.append(weekBlock(k, ss))); }
+  host.append(hermesCard(true));
+  // --- outils manuels
+  const tools = el('details', { class: 'card panel ptools' });
+  tools.innerHTML = `<summary>Outils manuels : ajouter une séance, sauvegarder, supprimer</summary>`;
+  const addForm = el('form', { class: 'form', html: `<div class="f"><label>Date</label><input type="date" name="date" value="${dayKey(addDays(NOW, 1))}" required></div><div class="f"><label>Type de séance</label><select name="kind">${Object.entries(P_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div><div class="f"><label>Durée (min)</label><input type="number" name="minutes" min="5" max="300" step="5" value="30" required></div><div class="f"><label>Consigne</label><input name="notes" maxlength="800" placeholder="Facile, conversation possible"></div><div class="fbtns"><button class="btn primary" type="submit">Ajouter au programme</button><button class="btn" id="programExport" type="button">Exporter une sauvegarde</button><button class="btn" id="programImportButton" type="button">Importer</button><input id="programImportFile" type="file" accept="application/json,.json" hidden><button class="btn danger" id="programDelete" type="button">Supprimer le programme</button></div>` });
+  addForm.onsubmit = e => {
+    e.preventDefault(); const fd = new FormData(addForm), date = fd.get('date'), minutes = Number(fd.get('minutes'));
+    if (!validDayKey(date) || !Number.isFinite(minutes) || minutes < 5 || minutes > 300) return toast('Vérifie la date et la durée.');
+    const kind = fd.get('kind');
+    PROGRAM.sessions.push({ id: `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, date, minutes, type: kind, title: P_TYPES[kind] || 'Séance', notes: String(fd.get('notes') || '').slice(0, 800), status: 'planned', activityId: null });
+    saveProgram(PROGRAM); toast('Séance ajoutée.'); renderProgramme();
   };
+  tools.append(addForm); host.append(tools);
+  $('programExport').onclick = () => { const blob = new Blob([JSON.stringify({ schema: 'allure-programme', version: 1, exportedAt: new Date().toISOString(), program: PROGRAM }, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob), a = el('a', { href: url, download: 'allure-programme.json' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); toast('Sauvegarde du programme exportée.'); };
   $('programImportButton').onclick = () => $('programImportFile').click();
   $('programImportFile').onchange = e => importProgramBackup(e.currentTarget);
   $('programDelete').onclick = () => { if (confirm('Supprimer ce programme ? Une sauvegarde exportée ne sera pas effacée.')) { saveProgram({}); renderProgramme(); toast('Programme supprimé.'); } };
-
-  const groups = new Map();
-  for (const s of sorted) { const key = dayKey(monday(localDay(s.date))); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(s); }
-  const list = el('div', { class: 'program-weeks' });
-  for (const [key, sessions] of groups) {
-    const weekDate = localDay(key), weekNum = Math.floor((startOfDay(weekDate) - startOfDay(monday(start))) / (7 * DAY)) + 1;
-    const weekDone = sessions.filter(s => s.status === 'done').length;
-    const week = el('details', { class: 'card panel program-week' });
-    week.open = key === dayKey(monday(NOW)) || key === dayKey(monday(start));
-    week.innerHTML = `<summary><span><b>${weekNum > 0 && weekNum <= 8 ? `Semaine ${weekNum}` : 'Semaine du ' + esc(fmtDate(weekDate, { day: 'numeric', month: 'short' }))}</b><small>${esc(fmtDate(weekDate, { day: 'numeric', month: 'short' }))} – ${esc(fmtDate(addDays(weekDate, 6), { day: 'numeric', month: 'short' }))}</small></span><span class="program-week-count">${weekDone}/${sessions.length} faite(s)</span></summary>`;
-    for (const s of sessions) {
-      const candidates = programCandidates(s); const statusLabel = s.status === 'done' ? 'Faite' : s.status === 'skipped' ? 'Passée' : 'À faire';
-      const card = el('article', { class: `program-session status-${s.status}` });
-      const assoc = `<option value="">Pas de sortie associée</option>` + candidates.map(a => `<option value="${esc(a.id)}"${a.id === s.activityId ? ' selected' : ''}>${esc(fmtDate(a._d, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${fmtKm(a.distance_metres)} km · ${fmtDur(a.duree_secondes)}</option>`).join('');
-      card.innerHTML = `<div class="program-session-head"><div><span class="program-date">${esc(fmtDate(localDay(s.date), { weekday: 'long', day: 'numeric', month: 'long' }))}</span><h3>${esc(s.title)}</h3><span class="program-muted">${s.minutes} min · ${esc(statusLabel)}</span></div><div class="program-actions"><button class="btn" type="button" data-action="toggle" data-id="${esc(s.id)}">${s.status === 'done' ? 'Annuler fait' : 'Marquer faite'}</button><button class="btn" type="button" data-action="skip" data-id="${esc(s.id)}">Passer</button><button class="btn danger" type="button" data-action="delete" data-id="${esc(s.id)}">Retirer</button></div></div><form class="program-edit" data-id="${esc(s.id)}"><div class="form"><div class="f"><label>Date</label><input name="date" type="date" value="${esc(s.date)}" required></div><div class="f"><label>Durée (min)</label><input name="minutes" type="number" min="10" max="180" step="5" value="${s.minutes}" required></div><div class="f"><label>Séance</label><input name="title" maxlength="80" value="${esc(s.title)}" required></div><div class="f"><label>Sortie Health / Watchletic associée</label><select name="activityId">${assoc}</select></div><div class="f program-notes"><label>Consigne / note</label><textarea name="notes" maxlength="500" rows="2">${esc(s.notes || '')}</textarea></div><div class="fbtns"><button class="btn" type="submit">Enregistrer les changements</button></div></div></form>`;
-      week.append(card);
-    }
-    list.append(week);
-  }
-  host.append(list);
+  // --- actions sur les séances
   host.querySelectorAll('.program-edit').forEach(form => form.onsubmit = e => {
     e.preventDefault(); const s = PROGRAM.sessions.find(x => x.id === form.dataset.id); if (!s) return;
     const fd = new FormData(form), date = fd.get('date'), minutes = Number(fd.get('minutes'));
-    if (!validDayKey(date) || !Number.isFinite(minutes) || minutes < 10 || minutes > 180) return toast('Vérifie la date et la durée (10 à 180 min).');
-    if (![0, 6].includes(localDay(date).getDay()) && minutes > 45) return toast('En semaine, la durée est limitée à 45 minutes selon tes disponibilités.');
-    s.date = date; s.minutes = minutes; s.title = String(fd.get('title') || '').slice(0, 80); s.notes = String(fd.get('notes') || '').slice(0, 500); s.activityId = fd.get('activityId') || null;
+    if (!validDayKey(date) || !Number.isFinite(minutes) || minutes < 5 || minutes > 300) return toast('Vérifie la date et la durée (5 à 300 min).');
+    s.date = date; s.minutes = minutes; s.title = String(fd.get('title') || '').slice(0, 80); s.notes = String(fd.get('notes') || '').slice(0, 800); s.activityId = fd.get('activityId') || null;
     if (s.activityId) s.status = 'done';
-    if (saveProgram(PROGRAM)) { toast('Séance mise à jour.'); renderProgramme(); }
+    saveProgram(PROGRAM); toast('Séance mise à jour.'); renderProgramme();
   });
   host.querySelectorAll('button[data-action]').forEach(b => b.onclick = () => {
     const s = PROGRAM.sessions.find(x => x.id === b.dataset.id); if (!s) return;
     if (b.dataset.action === 'delete') { if (!confirm('Retirer cette séance du programme ?')) return; PROGRAM.sessions = PROGRAM.sessions.filter(x => x.id !== s.id); }
     else if (b.dataset.action === 'skip') { s.status = 'skipped'; s.activityId = null; }
     else if (b.dataset.action === 'toggle') { s.status = s.status === 'done' ? 'planned' : 'done'; if (s.status !== 'done') s.activityId = null; }
-    if (saveProgram(PROGRAM)) renderProgramme();
+    saveProgram(PROGRAM); renderProgramme();
   });
-  const add = el('div', { class: 'card panel program-add' }); add.append(el('div', { class: 'panelhead', html: '<div><h2>Ajouter une séance</h2><p>Personnalise le plan ou ajoute une sortie ponctuelle.</p></div>' }));
-  const addForm = el('form', { class: 'form', id: 'programAddForm', html: `<div class="f"><label>Date</label><input type="date" name="date" value="${dayKey(nextPlanMonday())}" min="${dayKey(NOW)}" required></div><div class="f"><label>Type de séance</label><select name="kind"><option value="easy">Footing facile</option><option value="recovery">Récupération très douce</option><option value="long">Sortie longue facile</option></select></div><div class="f"><label>Durée (min)</label><input type="number" name="minutes" min="10" max="180" step="5" value="30" required></div><div class="f"><label>Consigne</label><input name="notes" maxlength="500" placeholder="Facile, conversation possible"></div><div class="fbtns"><button class="btn primary" type="submit">Ajouter au programme</button></div>` });
-  addForm.onsubmit = e => {
-    e.preventDefault(); const fd = new FormData(addForm), date = fd.get('date'), minutes = Number(fd.get('minutes'));
-    if (!validDayKey(date) || !Number.isFinite(minutes) || minutes < 10 || minutes > 180) return toast('Vérifie la date et la durée.');
-    if (![0, 6].includes(localDay(date).getDay()) && minutes > 45) return toast('En semaine, la durée est limitée à 45 minutes selon tes disponibilités.');
-    const kind = fd.get('kind'), title = { easy: 'Footing facile', recovery: 'Récupération très douce', long: 'Sortie longue facile' }[kind] || 'Footing facile';
-    PROGRAM.sessions.push({ id: `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, date, minutes, title, notes: String(fd.get('notes') || PROGRAM_NOTES).slice(0, 500), status: 'planned', activityId: null });
-    if (saveProgram(PROGRAM)) { toast('Séance ajoutée.'); renderProgramme(); }
-  };
-  add.append(addForm); host.append(add);
 }
 
 function renderSettings() {
@@ -1046,8 +1160,9 @@ function renderSettings() {
   f.innerHTML = field('prenom', 'Prénom', 'text', 'Pour le bonjour.') + field('annee_naissance', 'Année de naissance', 'number', 'Sert à estimer la FC max si tu ne la connais pas.', 'min="1920" max="2020"') + field('fc_max', 'FC max (bpm)', 'number', HR.maxEst ? `Actuellement estimée à ${HR.max} (${HR.maxEst === 'observé' ? 'd’après tes sorties' : 'd’après ton âge'}).` : 'La plus fiable : observée en fin de côte ou de fractionné.', 'min="100" max="230"') + field('fc_repos', 'FC de repos (bpm)', 'number', HR.restEst ? 'Par défaut 60. Mesure-la au réveil.' : 'Au réveil, allongé.', 'min="30" max="110"') + field('fc_seuil', 'FC seuil (bpm)', 'number', 'Optionnel : FC moyenne tenue ~1 h à fond. Permet la méthode « seuil ».', 'min="100" max="230"') +
     `<div class="f"><label for="f_methode">Méthode de zones</label><select id="f_methode" name="methode_zones"><option value="fc_max"${S.methode_zones === 'fc_max' ? ' selected' : ''}>% de la FC max</option><option value="karvonen"${S.methode_zones === 'karvonen' ? ' selected' : ''}>Karvonen (réserve cardiaque)</option><option value="seuil"${S.methode_zones === 'seuil' ? ' selected' : ''}>% de la FC seuil</option></select><small>${HR.methodFallback ? 'Méthode choisie impossible avec les valeurs saisies : repli sur % FC max.' : 'Karvonen demande FC max + FC repos.'}</small></div>` +
     field('objectif_km_semaine', 'Objectif hebdo (km)', 'number', 'Affiché sur la page d’accueil.', 'min="1" max="300" step="1"') + field('poids_kg', 'Poids (kg)', 'number', 'Informatif.', 'min="30" max="200" step="0.1"') +
+    `<div class="f"><label for="f_mode">Affichage</label><select id="f_mode" name="mode"><option value="simple"${!isDetail() ? ' selected' : ''}>Vue simple : l’essentiel</option><option value="detail"${isDetail() ? ' selected' : ''}>Vue détaillée : tous les indicateurs</option></select><small>La vue simple masque les indicateurs avancés (charge, efficacité, cadence…).</small></div>` +
     `<div class="fbtns"><button class="btn primary" type="submit">Enregistrer</button></div>`;
-  f.onsubmit = e => { e.preventDefault(); const fd = new FormData(f); const patch = {}; for (const [k, v] of fd.entries()) patch[k] = k === 'prenom' || k === 'methode_zones' ? (v || null) : (v === '' ? null : Number(v)); saveSettings(patch); toast('Profil enregistré.'); };
+  f.onsubmit = e => { e.preventDefault(); const fd = new FormData(f); const patch = {}; for (const [k, v] of fd.entries()) patch[k] = k === 'prenom' || k === 'methode_zones' || k === 'mode' ? (v || null) : (v === '' ? null : Number(v)); saveSettings(patch); toast('Profil enregistré.'); };
   renderGoalForm();
   // zones
   const zt = $('zonesTable');
@@ -1109,6 +1224,8 @@ $('updateBtn').addEventListener('click', async () => {
 
 // ============================================================================ démarrage
 window.addEventListener('error', e => { try { toast(`Erreur d’affichage : ${e.message}`, 12000); } catch (_) { /* noop */ } });
+$('modeBtn').addEventListener('click', () => { saveSettings({ mode: isDetail() ? 'simple' : 'detail' }); applyMode(); toast(isDetail() ? 'Vue détaillée : tous les indicateurs.' : 'Vue simple : l’essentiel.', 2500); });
+applyMode();
 recompute(); computePR();
 if (!location.hash) location.hash = 'accueil';
 navigate();

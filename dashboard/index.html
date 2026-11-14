@@ -18,15 +18,15 @@
 <header class="topbar">
   <a class="brand" href="#accueil"><span class="mark">A</span><span class="word">ALLURE<small>carnet running</small></span></a>
   <nav class="tabs" id="tabs" aria-label="Navigation">
-    <a href="#accueil" data-view="accueil">Accueil</a>
-    <a href="#progression" data-view="progression">Progression</a>
-    <a href="#sorties" data-view="sorties">Sorties</a>
+    <a href="#accueil" data-view="accueil">Aujourd'hui</a>
     <a href="#programme" data-view="programme">Programme</a>
-    <a href="#records" data-view="records">Records</a>
+    <a href="#sorties" data-view="sorties">Sorties</a>
+    <a href="#progression" data-view="progression">Progrès</a>
     <a href="#reglages" data-view="reglages">Réglages</a>
   </nav>
   <div class="actions">
     <span class="status" id="syncStatus" title="État de la synchronisation"><i></i><span>—</span></span>
+    <button class="btn modebtn" id="modeBtn" type="button">Affichage : simple</button>
     <button class="iconbtn" id="themeBtn" type="button" title="Changer de thème" aria-label="Changer de thème">◐</button>
     <button class="btn primary" id="updateBtn" type="button">↻ Mettre à jour</button>
   </div>
@@ -41,18 +41,27 @@
         <h1 class="h1" id="homeTitle">Bonjour.</h1>
         <p class="lead" id="homeLead"></p>
       </div>
-      <div class="filterrow" role="group" aria-label="Période analysée" id="periodRow">
-        <button data-period="7">7 j</button>
-        <button data-period="28" class="on">4 sem</button>
-        <button data-period="84">12 sem</button>
-        <button data-period="365">1 an</button>
-        <button data-period="all">Tout</button>
-      </div>
     </div>
+
+    <div class="card nextcard" id="nextCard"></div>
 
     <div class="grid hero">
       <div class="card weekcard" id="weekCard"></div>
       <div class="card lastcard" id="lastCard"></div>
+    </div>
+
+    <div class="card panel coach">
+      <div class="panelhead"><div><h2>À retenir</h2><p>Les trois choses que tes données disent en ce moment.</p></div>
+        <div class="filterrow" role="group" aria-label="Période analysée" id="periodRow">
+          <button data-period="7">7 j</button>
+          <button data-period="28" class="on">4 sem</button>
+          <button data-period="84">12 sem</button>
+          <button data-period="365">1 an</button>
+          <button data-period="all">Tout</button>
+        </div>
+      </div>
+      <ul class="facts" id="coachFacts"></ul>
+      <details class="morefacts" id="moreFacts" hidden></details>
     </div>
 
     <div class="card panel goalcard" id="goalCard"></div>
@@ -61,35 +70,34 @@
 
     <div class="grid two">
       <div class="card panel">
-        <div class="panelhead"><div><h2>Volume hebdomadaire</h2><p>Kilomètres par semaine (lundi → dimanche) et moyenne glissante sur 4 semaines.</p></div><div class="legend" id="weeklyLegend"></div></div>
+        <div class="panelhead"><div><h2>Volume hebdomadaire</h2><p>Kilomètres par semaine. L'objectif : une courbe régulière qui monte doucement, sans à-coups.</p></div><div class="legend" id="weeklyLegend"></div></div>
         <div class="chart" id="weeklyChart"></div>
       </div>
       <div class="card panel">
-        <div class="panelhead"><div><h2>Forme &amp; fatigue</h2><p id="loadHint">Charge d'entraînement estimée : condition (42 j), fatigue (7 j) et fraîcheur.</p></div><div class="legend" id="loadLegend"></div></div>
-        <div class="chart" id="loadChart"></div>
-        <div class="loadnow" id="loadNow"></div>
+        <div class="panelhead"><div><h2>Régularité</h2><p>Chaque case est un jour ; plus c'est foncé, plus tu as couru. La régularité compte plus que les exploits.</p></div></div>
+        <div class="chart" id="calendarChart"></div>
+        <div class="streaks" id="streaks"></div>
       </div>
     </div>
 
-    <div class="grid two">
+    <div class="grid two adv">
       <div class="card panel">
-        <div class="panelhead"><div><h2>Régularité</h2><p>Chaque case est un jour ; plus c'est foncé, plus tu as couru.</p></div></div>
-        <div class="chart" id="calendarChart"></div>
-        <div class="streaks" id="streaks"></div>
-        <div class="panelhead" style="margin-top:18px"><div><h2>Tes distances</h2><p>Nombre de sorties par tranche de distance sur la période.</p></div></div>
+        <div class="panelhead"><div><h2>Forme &amp; fatigue<button type="button" class="help" data-help="forme" aria-label="Explication">?</button></h2><p id="loadHint">Charge d'entraînement estimée : condition (42 j), fatigue (7 j) et fraîcheur.</p></div><div class="legend" id="loadLegend"></div></div>
+        <div class="chart" id="loadChart"></div>
+        <div class="loadnow" id="loadNow"></div>
+      </div>
+      <div class="card panel">
+        <div class="panelhead"><div><h2>Tes distances</h2><p>Nombre de sorties par tranche de distance sur la période.</p></div></div>
         <div class="chart" id="distChart"></div>
       </div>
-      <div class="card panel coach">
-        <div class="panelhead"><div><h2>Ce que disent tes données</h2><p>Des observations factuelles sur la période, jamais des injonctions.</p></div></div>
-        <ul class="facts" id="coachFacts"></ul>
-      </div>
     </div>
+    <p class="modehint">Tu vois l'essentiel. Pour afficher tous les indicateurs (charge, efficacité, cadence…), passe en vue détaillée : bouton « Affichage » en haut, ou Réglages → Affichage.</p>
   </section>
 
   <!-- ====================== PROGRESSION ====================== -->
   <section class="view" id="view-progression" hidden>
     <div class="pagehead">
-      <div><div class="eyebrow">Tendances</div><h1 class="h1">Progression</h1><p class="lead">Allure, cœur, cadence : ce qui bouge sur la durée.</p></div>
+      <div><nav class="subnav" aria-label="Progrès"></nav><h1 class="h1">Tes tendances</h1><p class="lead">Ce qui bouge sur la durée. Regarde d'abord l'allure et le temps passé en zones faciles.</p></div>
       <div class="filterrow" role="group" aria-label="Période analysée" id="periodRow2"></div>
     </div>
     <div class="grid two">
@@ -97,18 +105,18 @@
         <div class="panelhead"><div><h2>Allure par sortie</h2><p>Chaque point est une sortie ; la taille suit la distance. La ligne relie les médianes mensuelles.</p></div><div class="legend" id="paceLegend"></div></div>
         <div class="chart" id="paceChart"></div>
       </div>
-      <div class="card panel">
-        <div class="panelhead"><div><h2>Efficacité aérobie</h2><p>Mètres parcourus par minute et par battement. Plus c'est haut, plus tu avances pour le même effort cardiaque.</p></div></div>
+      <div class="card panel adv">
+        <div class="panelhead"><div><h2>Efficacité aérobie<button type="button" class="help" data-help="ef" aria-label="Explication">?</button></h2><p>Mètres parcourus par minute et par battement. Plus c'est haut, plus tu avances pour le même effort cardiaque.</p></div></div>
         <div class="chart" id="efChart"></div>
       </div>
     </div>
     <div class="grid two">
       <div class="card panel">
-        <div class="panelhead"><div><h2>Temps par zone cardiaque</h2><p id="zonesHint">Par semaine. Les sorties faciles (Z1–Z2) devraient dominer.</p></div><div class="legend" id="zonesLegend"></div></div>
+        <div class="panelhead"><div><h2>Temps par zone cardiaque<button type="button" class="help" data-help="zones" aria-label="Explication">?</button></h2><p id="zonesHint">Par semaine. Les sorties faciles (Z1–Z2) devraient dominer.</p></div><div class="legend" id="zonesLegend"></div></div>
         <div class="chart" id="zonesChart"></div>
       </div>
-      <div class="card panel">
-        <div class="panelhead"><div><h2>Cadence</h2><p>Pas par minute, par sortie. Une cadence plus haute et stable réduit souvent le freinage à chaque foulée.</p></div></div>
+      <div class="card panel adv">
+        <div class="panelhead"><div><h2>Cadence<button type="button" class="help" data-help="cadence" aria-label="Explication">?</button></h2><p>Pas par minute, par sortie. Une cadence plus haute et stable réduit souvent le freinage à chaque foulée.</p></div></div>
         <div class="chart" id="cadenceChart"></div>
       </div>
     </div>
@@ -117,16 +125,20 @@
         <div class="panelhead"><div><h2>Mois par mois</h2><p>Le bilan de chaque mois.</p></div></div>
         <div class="tablewrap" id="monthTable"></div>
       </div>
-      <div class="card panel">
+      <div class="card panel adv">
         <div class="panelhead"><div><h2>Tes habitudes</h2><p>Quand tu cours : jour de la semaine × moment de la journée.</p></div></div>
         <div class="chart" id="habitsChart"></div>
       </div>
     </div>
-    <div class="pagehead sub"><div><div class="eyebrow">Hors course</div><h1 class="h1">Récupération &amp; santé</h1><p class="lead">Sommeil, cœur au repos, activité quotidienne : le terrain sur lequel tu t'entraînes.</p></div></div>
+  </section>
+
+  <!-- ====================== SANTÉ ====================== -->
+  <section class="view" id="view-sante" hidden>
+    <div class="pagehead"><div><nav class="subnav" aria-label="Progrès"></nav><h1 class="h1">Récupération</h1><p class="lead">Sommeil, cœur au repos, activité quotidienne : le terrain sur lequel tu t'entraînes.</p></div></div>
     <div class="card panel" id="healthSummary"></div>
     <div class="grid two">
       <div class="card panel">
-        <div class="panelhead"><div><h2>FC de repos nocturne</h2><p>Moyenne pendant le sommeil. Elle baisse avec l'endurance ; une hausse soudaine signale fatigue ou maladie. Points larges : jours de course.</p></div></div>
+        <div class="panelhead"><div><h2>FC de repos nocturne<button type="button" class="help" data-help="fcnuit" aria-label="Explication">?</button></h2><p>Moyenne pendant le sommeil. Elle baisse avec l'endurance ; une hausse soudaine signale fatigue ou maladie. Points larges : jours de course.</p></div></div>
         <div class="chart" id="rhrChart"></div>
       </div>
       <div class="card panel">
@@ -172,16 +184,16 @@
 
   <!-- ====================== PROGRAMME ====================== -->
   <section class="view" id="view-programme" hidden>
-    <div class="pagehead"><div><div class="eyebrow">Régularité & progression</div><h1 class="h1">Programme</h1><p class="lead">Des séances planifiées ici ; tes sorties restent enregistrées par Health / Watchletic.</p></div></div>
+    <div class="pagehead"><div><div class="eyebrow">Ton plan d'entraînement</div><h1 class="h1">Programme</h1><p class="lead">Quoi faire, quand, et à quelle intensité. Tes sorties valident les séances automatiquement.</p></div></div>
     <div id="programmePanel"></div>
   </section>
 
   <!-- ====================== RECORDS ====================== -->
   <section class="view" id="view-records" hidden>
-    <div class="pagehead"><div><div class="eyebrow">Meilleures performances</div><h1 class="h1">Records</h1><p class="lead">Tes meilleurs temps sur chaque distance, extraits de toutes tes sorties.</p></div></div>
+    <div class="pagehead"><div><nav class="subnav" aria-label="Progrès"></nav><h1 class="h1">Records</h1><p class="lead">Tes meilleurs temps sur chaque distance, extraits de toutes tes sorties.</p></div></div>
     <div class="grid two">
       <div class="card panel"><div class="panelhead"><div><h2>Records personnels</h2><p>Meilleur segment continu trouvé dans une sortie (pas forcément du départ).</p></div></div><div class="tablewrap" id="prTable"></div></div>
-      <div class="card panel"><div class="panelhead"><div><h2>Prédictions &amp; estimation</h2><p id="predHint"></p></div></div><div id="predictions"></div></div>
+      <div class="card panel"><div class="panelhead"><div><h2>Prédictions &amp; estimation<button type="button" class="help" data-help="riegel" aria-label="Explication">?</button></h2><p id="predHint"></p></div></div><div id="predictions"></div></div>
     </div>
     <div class="grid two">
       <div class="card panel"><div class="panelhead"><div><h2>Évolution de ton 5 km</h2><p>Meilleur 5 km trouvé dans chaque sortie d'au moins 5 km, et record en cours.</p></div><div class="legend" id="pr5kLegend"></div></div><div class="chart" id="pr5kChart"></div></div>
@@ -208,7 +220,7 @@
       <div class="panelhead"><div><h2>Objectif de course</h2><p>Une date et une distance : l'accueil affiche le compte à rebours, l'allure visée et où tu en es.</p></div></div>
       <form id="goalForm" class="form" autocomplete="off"></form>
     </div>
-    <div class="card panel">
+    <div class="card panel adv">
       <div class="panelhead"><div><h2>Données importées</h2><p id="auditText"></p></div></div>
       <div class="tablewrap" id="auditTable"></div>
     </div>
@@ -217,11 +229,10 @@
 </main>
 
 <nav class="tabbar" aria-label="Navigation mobile">
-  <a href="#accueil" data-view="accueil"><span>⌂</span>Accueil</a>
-  <a href="#progression" data-view="progression"><span>↗</span>Progrès</a>
+  <a href="#accueil" data-view="accueil"><span>⌂</span>Aujourd'hui</a>
+  <a href="#programme" data-view="programme"><span>✓</span>Programme</a>
   <a href="#sorties" data-view="sorties"><span>≡</span>Sorties</a>
-  <a href="#programme" data-view="programme"><span>✓</span>Plan</a>
-  <a href="#records" data-view="records"><span>★</span>Records</a>
+  <a href="#progression" data-view="progression"><span>↗</span>Progrès</a>
   <a href="#reglages" data-view="reglages"><span>⚙</span>Réglages</a>
 </nav>
 </div>

@@ -48,6 +48,17 @@ case "${1:-}" in
   last|status|health|notify)
     "$PY" "$ROOT/bin/report.py" "$1"
     ;;
+  coach-context)
+    # Tout ce qu'il faut à l'agent pour construire ou ajuster un programme.
+    "$PY" "$ROOT/bin/programme.py" context
+    ;;
+  programme-show|programme-template)
+    "$PY" "$ROOT/bin/programme.py" "${1#programme-}"
+    ;;
+  programme-validate|programme-apply)
+    [ -n "${2:-}" ] || { echo "Usage: $0 $1 <fichier.json | ->" >&2; exit 2; }
+    "$PY" "$ROOT/bin/programme.py" "${1#programme-}" "$2"
+    ;;
   check)
     "$PY" "$ROOT/bin/check.py"
     ;;
@@ -59,7 +70,7 @@ case "${1:-}" in
     "$PY" "$ROOT/bin/cleanup_drive.py" history
     ;;
   *)
-    printf 'Usage: %s {sync|parse|build|today|week|month|last|status|health|notify|check|dashboard|cleanup|cleanup-history}\n' "$0" >&2
+    printf 'Usage: %s {sync|parse|build|today|week|month|last|status|health|notify|coach-context|programme-show|programme-template|programme-validate|programme-apply|check|dashboard|cleanup|cleanup-history}\n' "$0" >&2
     exit 2
     ;;
 esac
