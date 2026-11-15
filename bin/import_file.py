@@ -29,6 +29,11 @@ def store(name, data, res):
         res['refuses'].append({'fichier': name, 'raison': 'format non reconnu (attendu : .fit, .tcx, .gpx)'}); return
     if not data or len(data) > MAX_BYTES:
         res['refuses'].append({'fichier': name, 'raison': 'fichier vide ou trop volumineux'}); return
+    if ext in ('.gpx', '.tcx') and not data.lstrip()[:1] == b'<':
+        res['refuses'].append({'fichier': name, 'raison': "ce n'est pas un fichier GPX/TCX lisible"}); return
+    if ext == '.gpx' and b'<time>' not in data:
+        res['refuses'].append({'fichier': name, 'raison': "tracé sans horodatage : ni date, ni durée, ni allure. Dans Strava, utiliser « Exporter l'original » "
+                                                          "(ou l'archive complète du compte) plutôt que l'export d'itinéraire."}); return
     h = hashlib.sha256(data).hexdigest()
     DEST.mkdir(parents=True, exist_ok=True)
     known = {p.name.split('_', 1)[0] for p in DEST.iterdir()}
@@ -47,10 +52,14 @@ def add(paths):
             if not p.is_file():
                 res['refuses'].append({'fichier': raw, 'raison': 'fichier introuvable'}); continue
             low = p.name.lower()
+            if p.name.startswith('._'):
+                continue
             if low.endswith('.zip'):
                 with zipfile.ZipFile(p) as z:
                     for info in z.infolist():
                         n = Path(info.filename).name; ln = n.lower()
+                        if n.startswith('._') or '__MACOSX' in info.filename:
+                            continue  # métadonnées ajoutées par macOS quand on compresse un dossier
                         if info.is_dir() or info.file_size > MAX_BYTES or not (Path(ln).suffix in OK or (ln.endswith('.gz') and Path(ln[:-3]).suffix in OK)):
                             continue  # un export Strava contient aussi photos, CSV… : ignorés sans bruit
                         data = z.read(info)
