@@ -10,7 +10,7 @@ import os
 import sys
 from datetime import datetime, timedelta
 
-from common import RAW_DIR_DEFAULT, STATE, load_activities, load_athlete, load_health, load_user, local_dt, read_json, write_json
+from common import RAW_DIR_DEFAULT, STATE, current_profile, load_activities, load_athlete, load_health, load_user, local_dt, read_json, write_json
 
 RAW = RAW_DIR_DEFAULT
 HEAVY = ('flux', 'fc_histogramme', 'bbox')
@@ -132,7 +132,8 @@ def message(a, ra, athlete, now):
         lines.append(f"🎯 {g.get('nom') or 'Objectif'} : J−{g['jours_restants']}")
     url = os.environ.get('PUBLIC_URL')
     if url:
-        lines.append(f"{url.rstrip('/')}/#sortie/{a['id']}")
+        pid, is_default, _ = current_profile()
+        lines.append(f"{url.rstrip('/')}/{'' if is_default else '?p=' + pid}#sortie/{a['id']}")
     return '\n'.join(lines)
 
 

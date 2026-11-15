@@ -1,0 +1,13 @@
+{
+  "defaut": "maxence",
+  "profils": {
+    "maxence": {
+      "nom": "Maxence",
+      "source": "health-sync"
+    },
+    "anais": {
+      "nom": "Anaïs",
+      "source": "import"
+    }
+  }
+}

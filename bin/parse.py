@@ -32,6 +32,7 @@ GRADE_WINDOW_M = 40.0         # fenêtre de calcul de la pente
 BEST_EFFORTS = [(400, '400 m'), (1000, '1 km'), (1609.344, '1 mile'), (2000, '2 km'), (3000, '3 km'),
                 (5000, '5 km'), (10000, '10 km'), (15000, '15 km'), (21097.5, 'Semi-marathon'), (42195, 'Marathon')]
 SEMI = 180.0 / 2 ** 31
+GPX_NUMERIC_TYPES = {'9': 'running'}  # <type>9</type> : course à pied dans les GPX de Strava et de Samsung Health
 WALK_CAD = 140.0              # pas/min : en dessous (et lent), on considère que c'est de la marche
 WALK_SPD = 2.2                # m/s (~7:35 /km)
 USER_DIR = STATE / 'user'     # réglages saisis dans le dashboard (profil.json, annotations.json, programme.json)
@@ -255,7 +256,7 @@ def gpx_read(p):
     for tr in g.tracks:
         if tr.type:
             raw_kind = norm_type(tr.type)
-            kind = 'unknown' if raw_kind.isdecimal() else raw_kind
+            kind = GPX_NUMERIC_TYPES.get(raw_kind, 'unknown') if raw_kind.isdecimal() else raw_kind
         name = name or tr.name
         for seg in tr.segments:
             for x in seg.points:

@@ -9,13 +9,14 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-from common import ROOT, STATE, load_activities, load_athlete, load_health, load_user, read_json
+from common import ROOT, STATE, current_profile, load_activities, load_athlete, load_health, load_user, read_json
 
 SRC = ROOT / 'dashboard'
 OUT = Path(os.environ.get('DASHBOARD_OUT') or ROOT / 'dashboard.html')
 
 
 def main():
+    pid, is_default, everyone = current_profile()
     activities = load_activities()
     athlete = load_athlete()
     sync = read_json(STATE / 'sync-state.json', {})
@@ -26,6 +27,8 @@ def main():
         'activities': activities,
         'athlete': athlete,
         'utilisateur': load_user(),
+        'profil': {'id': pid, 'nom': everyone[pid]['nom'], 'defaut': is_default, 'source': everyone[pid]['source'],
+                   'autres': [{'id': k, 'nom': v['nom']} for k, v in everyone.items() if k != pid]},
         'sante': load_health(),
         'etat': {
             'derniere_synchro': sync.get('last_sync'),

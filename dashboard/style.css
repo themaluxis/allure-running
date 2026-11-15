@@ -377,6 +377,7 @@ td .mini{display:inline-block;height:6px;border-radius:3px;background:var(--s-pa
 .pagehead.sub{margin-top:26px}
 #healthSummary{margin-bottom:14px}
 /* ============================================================ refonte débutant */
+.profsel{border:1px solid var(--line-2);background:var(--surface);border-radius:999px;padding:6px 10px;font-size:12.5px;font-weight:700;max-width:120px;cursor:pointer}
 body[data-mode="simple"] .adv{display:none!important}
 body[data-mode="detail"] .modehint{display:none}
 .modehint{font-size:12px;color:var(--muted);margin:4px 4px 0}

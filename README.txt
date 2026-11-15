@@ -64,3 +64,5 @@ remédiation ou action d'écriture vers Google Drive.
   Purge Google Drive : suspendue (running.sh cleanup = simulation seulement).
   coach-context / programme-show / programme-template / programme-validate <f> / programme-apply <f>
          Programme d'entraînement écrit par l'agent ; stocké dans state/user/programme.json.
+  -p <profil>  Tous les verbes acceptent un profil (ex. running.sh -p anais last). Profils : profiles.json.
+  import <fichier>...  Importe des fichiers de sortie (.fit/.tcx/.gpx, .gz, .zip) dans le profil choisi.

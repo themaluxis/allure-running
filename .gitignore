@@ -25,3 +25,6 @@ package-lock.json
 shots/
 __pycache__/
 *.tmp
+
+# Données des autres profils
+profiles/

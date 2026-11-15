@@ -57,7 +57,11 @@ const runTitle = a => {
 // Profil, programme et ressentis sont enregistrés sur le serveur (state/user/*.json, via /api/state) : mêmes
 // valeurs sur tous les appareils, lisibles par l'agent. Le navigateur n'en garde qu'une copie de secours.
 const SERVER = location.protocol !== 'file:';
-const LS_USER = { profil: 'allure.settings.v1', programme: 'allure.program.v1', annotations: 'allure.annotations.v1' };
+// Profil ALLURE affiché (un dashboard par personne). Le profil par défaut garde les anciennes clés locales.
+const PROFILE = DB.profil || { id: '', nom: '', defaut: true, autres: [] };
+const PQ = PROFILE.id ? `?p=${encodeURIComponent(PROFILE.id)}` : '';
+const LS_NS = PROFILE.defaut ? 'allure' : `allure.${PROFILE.id}`;
+const LS_USER = { profil: `${LS_NS}.settings.v1`, programme: `${LS_NS}.program.v1`, annotations: `${LS_NS}.annotations.v1` };
 const lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* stockage indisponible */ } };
 const isObj = o => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -67,7 +71,7 @@ async function pushUser(key, quiet = false) {
   lsSet(LS_USER[key], U[key]);
   if (!SERVER) return false;
   try {
-    const r = await fetch(`/api/state/${key}`, { method: 'PUT', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(U[key] || {}) });
+    const r = await fetch(`/api/state/${key}${PQ}`, { method: 'PUT', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(U[key] || {}) });
     if (!r.ok) throw new Error(String(r.status));
     return true;
   } catch (e) { if (!quiet) toast('Enregistré dans ce navigateur seulement : le serveur n’a pas répondu.'); return false; }
@@ -75,7 +79,7 @@ async function pushUser(key, quiet = false) {
 // Au chargement : le serveur fait foi ; ce qui n'existait que dans ce navigateur (anciens réglages) y est envoyé une fois.
 async function syncUser() {
   let remote = null;
-  if (SERVER) { try { const r = await fetch('/api/state', { credentials: 'same-origin', cache: 'no-store' }); if (r.ok) remote = await r.json(); } catch (e) { /* hors ligne */ } }
+  if (SERVER) { try { const r = await fetch(`/api/state${PQ}`, { credentials: 'same-origin', cache: 'no-store' }); if (r.ok) remote = await r.json(); } catch (e) { /* hors ligne */ } }
   let changed = false;
   for (const k of Object.keys(U)) {
     const local = lsGet(LS_USER[k]);
@@ -408,7 +412,7 @@ function renderHome() {
   const h = NOW.getHours();
   $('homeTitle').textContent = `${h < 5 ? 'Bonne nuit' : h < 18 ? 'Bonjour' : 'Bonsoir'}${name}.`;
   renderNextCard();
-  $('homeLead').textContent = RUNS.length ? `${RUNS.length} sortie${RUNS.length > 1 ? 's' : ''} de course dans ton carnet, depuis le ${fmtDate(RUNS[0]._d, { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'Tes sorties apparaîtront ici dès la première synchronisation.';
+  $('homeLead').textContent = RUNS.length ? `${RUNS.length} sortie${RUNS.length > 1 ? 's' : ''} de course dans ton carnet, depuis le ${fmtDate(RUNS[0]._d, { day: 'numeric', month: 'long', year: 'numeric' })}.` : PROFILE.source === 'import' ? 'Exporte une sortie depuis Strava (fichier GPX ou « original ») et envoie-la à ton assistant sur Discord : elle apparaîtra ici.' : 'Tes sorties apparaîtront ici dès la première synchronisation.';
   document.querySelectorAll('#periodRow button').forEach(b => b.classList.toggle('on', String(b.dataset.period) === String(state.period)));
   renderWeekCard(); renderLastCard(); renderGoalCard(); renderKpis(); renderWeekly(); renderLoad(); renderCalendar(); renderCoach();
 }
@@ -446,7 +450,7 @@ function renderNextCard() {
   const ranToday = RUNS.filter(a => dayKey(a._d) === today).pop();
   const last = RUNS[RUNS.length - 1]; const since = last ? Math.floor((startOfDay(NOW) - startOfDay(last._d)) / DAY) : null;
   if (!PROGRAM) {
-    const txt = !last ? 'Tes sorties apparaîtront ici après la première synchronisation.' : since === 0 ? 'Sortie faite aujourd’hui. Demain : repos ou marche.' : since >= 4 ? `${since} jours sans courir : une sortie facile de 20 à 30 minutes relancerait la machine.` : since === 1 ? 'Tu as couru hier : aujourd’hui, repos ou footing très léger.' : 'Pas de séance prévue.';
+    const txt = !last ? (PROFILE.source === 'import' ? 'Envoie ta première sortie à ton assistant pour commencer.' : 'Tes sorties apparaîtront ici après la première synchronisation.') : since === 0 ? 'Sortie faite aujourd’hui. Demain : repos ou marche.' : since >= 4 ? `${since} jours sans courir : une sortie facile de 20 à 30 minutes relancerait la machine.` : since === 1 ? 'Tu as couru hier : aujourd’hui, repos ou footing très léger.' : 'Pas de séance prévue.';
     box.innerHTML = `<div class="nexthead"><span class="eyebrow">Ta prochaine étape</span></div><h2>${esc(txt)}</h2><p>Tu n’as pas encore de programme. Hermes peut t’en construire un à partir de tes données et de ton objectif.</p><div class="nextbtns"><a class="btn primary" href="#programme">Créer mon programme</a></div>`;
     box.className = 'card nextcard'; return;
   }
@@ -1210,7 +1214,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
 $('updateBtn').addEventListener('click', async () => {
   const b = $('updateBtn'); if (location.protocol === 'file:') return toast('Ouvre le dashboard via le serveur pour lancer une mise à jour.');
   b.disabled = true; b.textContent = 'Mise à jour…'; toast('Synchronisation et analyse en cours (peut prendre une minute)…', 20000);
-  try { const r = await fetch('/api/update', { method: 'POST', credentials: 'same-origin', cache: 'no-store' }); const data = await r.json().catch(() => ({})); if (!r.ok || !data.ok) throw new Error(data.error || 'La mise à jour a échoué.'); b.textContent = '✓ Terminé'; toast('Mise à jour terminée, rechargement…'); setTimeout(() => location.reload(), 700); }
+  try { const r = await fetch(`/api/update${PQ}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store' }); const data = await r.json().catch(() => ({})); if (!r.ok || !data.ok) throw new Error(data.error || 'La mise à jour a échoué.'); b.textContent = '✓ Terminé'; toast('Mise à jour terminée, rechargement…'); setTimeout(() => location.reload(), 700); }
   catch (e) { b.disabled = false; b.textContent = '↻ Réessayer'; toast(e.message || 'Impossible de lancer la mise à jour.'); }
 });
 // état de synchro
@@ -1224,6 +1228,14 @@ $('updateBtn').addEventListener('click', async () => {
 
 // ============================================================================ démarrage
 window.addEventListener('error', e => { try { toast(`Erreur d’affichage : ${e.message}`, 12000); } catch (_) { /* noop */ } });
+// choix du profil (visible seulement s'il y en a plusieurs)
+(function profileSwitch() {
+  const sel = $('profileSel'); if (!sel || !PROFILE.autres?.length) return;
+  sel.innerHTML = [{ id: PROFILE.id, nom: PROFILE.nom }, ...PROFILE.autres].map(x => `<option value="${esc(x.id)}">${esc(x.nom)}</option>`).join('');
+  sel.value = PROFILE.id; sel.hidden = false;
+  sel.addEventListener('change', () => { location.href = `/?p=${encodeURIComponent(sel.value)}#accueil`; });
+  document.title = `Allure — ${PROFILE.nom}`;
+})();
 $('modeBtn').addEventListener('click', () => { saveSettings({ mode: isDetail() ? 'simple' : 'detail' }); applyMode(); toast(isDetail() ? 'Vue détaillée : tous les indicateurs.' : 'Vue simple : l’essentiel.', 2500); });
 applyMode();
 recompute(); computePR();

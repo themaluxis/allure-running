@@ -6,6 +6,30 @@ export RCLONE_REMOTE DRIVE_FOLDER RAW_DIR ACTIVITIES_DIR STATE_DIR
 [ -n "${PUBLIC_URL:-}" ] && export PUBLIC_URL
 PY="$ROOT/.venv/bin/python"
 
+# ---- profils : `running.sh -p <profil> <verbe>` (ou ALLURE_PROFILE). Sans option : le profil par défaut de
+# profiles.json, dont les données restent à la racine. Les autres vivent dans profiles/<profil>/ et n'ont pas de
+# synchro Google Drive : leurs fichiers arrivent par `import`.
+DEFAULT_PROFILE="$("$PY" -c 'import json,sys;print(json.load(open(sys.argv[1])).get("defaut",""))' "$ROOT/profiles.json" 2>/dev/null || true)"
+PROFILE="${ALLURE_PROFILE:-$DEFAULT_PROFILE}"
+if [ "${1:-}" = "-p" ]; then PROFILE="${2:-}"; shift 2; fi
+if [ "${1:-}" = "socket-update" ]; then
+  # Déclenché par le bouton « Mettre à jour » : le serveur écrit le nom du profil sur la socket.
+  IFS= read -r -t 5 PROFILE || PROFILE="$DEFAULT_PROFILE"
+  [ -n "$PROFILE" ] || PROFILE="$DEFAULT_PROFILE"
+  set -- dashboard
+fi
+case "$PROFILE" in ''|*[!a-z0-9]*) echo "Profil invalide : $PROFILE" >&2; exit 2;; esac
+IMPORT_ONLY=0
+if [ -n "$DEFAULT_PROFILE" ] && [ "$PROFILE" != "$DEFAULT_PROFILE" ]; then
+  PDIR="$ROOT/profiles/$PROFILE"
+  [ -d "$PDIR" ] || { echo "Profil inconnu : $PROFILE" >&2; exit 2; }
+  IMPORT_ONLY=1
+  export ALLURE_PROFILE="$PROFILE" RAW_DIR="$PDIR/data/raw" ACTIVITIES_DIR="$PDIR/data/activities" STATE_DIR="$PDIR/state" \
+         HEALTH_DIR="$PDIR/data/health" WEATHER_DIR="$PDIR/data/weather" ATHLETE_FILE="$PDIR/athlete.json" DASHBOARD_OUT="$PDIR/dashboard.html"
+  mkdir -p "$RAW_DIR" "$ACTIVITIES_DIR" "$STATE_DIR/user"
+fi
+sync_files() { if [ "$IMPORT_ONLY" = 1 ]; then return 0; fi; "$ROOT/bin/sync.sh"; }
+
 # Analyse complète des fichiers déjà reçus : activités, santé, météo (la météo n'est jamais bloquante).
 analyse() {
   "$PY" "$ROOT/bin/parse.py" || true
@@ -15,7 +39,7 @@ analyse() {
 
 # Une seule synchro / analyse à la fois (bouton du dashboard, minuterie, agent).
 case "${1:-}" in
-  sync|parse|build|today|week|month|dashboard)
+  sync|parse|build|today|week|month|dashboard|import)
     mkdir -p "$STATE_DIR"
     exec 9>"$STATE_DIR/.running.lock"
     flock -w 900 9 || { echo "Une autre mise à jour est en cours depuis trop longtemps." >&2; exit 75; }
@@ -25,8 +49,18 @@ esac
 case "${1:-}" in
   sync)
     mkdir -p "$RAW_DIR"
-    "$ROOT/bin/sync.sh"
+    sync_files
     analyse
+    ;;
+  import)
+    # running.sh [-p profil] import <fichier>... : .fit/.tcx/.gpx, éventuellement .gz ou .zip (export Strava).
+    [ $# -ge 2 ] || { echo "Usage: $0 [-p profil] import <fichier>..." >&2; exit 2; }
+    shift
+    "$PY" "$ROOT/bin/import_file.py" snapshot
+    "$PY" "$ROOT/bin/import_file.py" add "$@"
+    analyse >/dev/null
+    "$PY" "$ROOT/bin/build_dashboard.py" >/dev/null
+    "$PY" "$ROOT/bin/import_file.py" report
     ;;
   parse)
     analyse
@@ -37,7 +71,7 @@ case "${1:-}" in
     "$PY" "$ROOT/bin/build_dashboard.py"
     ;;
   today|week|month|dashboard)
-    "$ROOT/bin/sync.sh"
+    sync_files
     analyse
     if [ "$1" = dashboard ]; then
       "$PY" "$ROOT/bin/build_dashboard.py"
@@ -70,7 +104,7 @@ case "${1:-}" in
     "$PY" "$ROOT/bin/cleanup_drive.py" history
     ;;
   *)
-    printf 'Usage: %s {sync|parse|build|today|week|month|last|status|health|notify|coach-context|programme-show|programme-template|programme-validate|programme-apply|check|dashboard|cleanup|cleanup-history}\n' "$0" >&2
+    printf 'Usage: %s [-p profil] {import|sync|parse|build|today|week|month|last|status|health|notify|coach-context|programme-show|programme-template|programme-validate|programme-apply|check|dashboard|cleanup|cleanup-history}\n' "$0" >&2
     exit 2
     ;;
 esac

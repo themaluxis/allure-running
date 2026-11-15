@@ -17,6 +17,23 @@ HEALTH = Path(os.environ.get('HEALTH_DIR') or ROOT / 'data/health')
 WEATHER = Path(os.environ.get('WEATHER_DIR') or ROOT / 'data/weather')
 RAW_DIR_DEFAULT = Path(os.environ.get('RAW_DIR') or ROOT / 'data/raw')
 USER = STATE / 'user'
+
+
+def profiles():
+    """(identifiant par défaut, {identifiant: {nom, source, dossier}}) d'après profiles.json ; un seul profil sinon."""
+    d = read_json(ROOT / 'profiles.json', {}) if (ROOT / 'profiles.json').exists() else {}
+    default = d.get('defaut') or 'defaut'
+    out = {}
+    for pid, meta in (d.get('profils') or {default: {}}).items():
+        out[pid] = {'nom': (meta or {}).get('nom') or pid.capitalize(), 'source': (meta or {}).get('source'),
+                    'dossier': ROOT if pid == default else ROOT / 'profiles' / pid}
+    return default, out
+
+
+def current_profile():
+    default, all_ = profiles()
+    pid = os.environ.get('ALLURE_PROFILE') or default
+    return pid, pid == default, all_
 USER_KEYS = ('profil', 'programme', 'annotations')
 
 

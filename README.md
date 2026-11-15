@@ -28,6 +28,10 @@ Les métriques dérivées sont nommées comme des estimations dans l'interface :
 - **Automatisation** : `running-dashboard-sync.timer` lance `running.sh dashboard` toutes les 30 minutes en journée ; un verrou (`state/.running.lock`) empêche deux mises à jour simultanées. `running.sh notify` écrit un message quand une nouvelle sortie arrive (utilisé par une tâche planifiée de l'agent), `running.sh health` résume les 14 derniers jours.
 - **Purge Google Drive suspendue** : `cleanup_drive.py` n'est plus appelé avec `--apply` ; `running.sh cleanup` reste une simulation.
 
+## Profils
+
+`profiles.json` déclare les profils et celui par défaut, dont les données restent à la racine. Les autres vivent dans `profiles/<profil>/` (mêmes sous-dossiers : `data/`, `state/`, `athlete.json`, `dashboard.html`) et n'ont pas de synchro Google Drive : leurs fichiers arrivent par `running.sh -p <profil> import <fichier>…` (`.fit`, `.tcx`, `.gpx`, éventuellement `.gz` ou `.zip`, dont l'export complet de Strava ; doublons ignorés). Tous les verbes acceptent `-p <profil>`. Le serveur sert le profil demandé par `?p=<profil>` (mémorisé dans un cookie) ; les appels `/api/state` et `/api/update` portent le même paramètre. Il n'y a pas de contrôle d'accès entre profils.
+
 ## Arborescence
 
 ```
