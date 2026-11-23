@@ -1,0 +1,27 @@
+[Unit]
+Description=ALLURE Garmin sync (%I)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=dietpi
+Group=dietpi
+WorkingDirectory=/home/dietpi/.hermes/running
+Environment=HOME=/home/dietpi
+EnvironmentFile=-/home/dietpi/.config/allure/garmin-sync.env
+UMask=0077
+StandardInput=socket
+StandardOutput=socket
+ExecStart=/home/dietpi/.hermes/running/.venv/bin/python /home/dietpi/.hermes/running/bin/garmin_sync_service.py
+TimeoutStartSec=5min
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/dietpi/.hermes/running/data/raw /home/dietpi/.hermes/running/profiles
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+MemoryDenyWriteExecute=true

@@ -1,0 +1,14 @@
+[Unit]
+Description=ALLURE Garmin sync socket
+
+[Socket]
+ListenStream=/run/running-garmin-sync.sock
+SocketUser=dietpi
+SocketGroup=dietpi
+SocketMode=0600
+RemoveOnStop=true
+Accept=yes
+Service=running-garmin-sync@.service
+
+[Install]
+WantedBy=sockets.target

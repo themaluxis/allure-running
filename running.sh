@@ -12,10 +12,12 @@ PY="$ROOT/.venv/bin/python"
 DEFAULT_PROFILE="$("$PY" -c 'import json,sys;print(json.load(open(sys.argv[1])).get("defaut",""))' "$ROOT/profiles.json" 2>/dev/null || true)"
 PROFILE="${ALLURE_PROFILE:-$DEFAULT_PROFILE}"
 if [ "${1:-}" = "-p" ]; then PROFILE="${2:-}"; shift 2; fi
+GARMIN_UPDATE=0
 if [ "${1:-}" = "socket-update" ]; then
   # Déclenché par le bouton « Mettre à jour » : le serveur écrit le nom du profil sur la socket.
   IFS= read -r -t 5 PROFILE || PROFILE="$DEFAULT_PROFILE"
   [ -n "$PROFILE" ] || PROFILE="$DEFAULT_PROFILE"
+  GARMIN_UPDATE=1
   set -- dashboard
 fi
 case "$PROFILE" in ''|*[!a-z0-9]*) echo "Profil invalide : $PROFILE" >&2; exit 2;; esac
@@ -46,6 +48,12 @@ case "${1:-}" in
     ;;
 esac
 
+# Le bouton du dashboard déclenche une synchronisation Garmin dédiée avant le
+# parsing ALLURE. La synchro planifiée continue de traiter les autres sources.
+if [ "$GARMIN_UPDATE" = 1 ]; then
+  "$PY" "$ROOT/bin/garmin_sync_trigger.py" "$PROFILE"
+fi
+
 case "${1:-}" in
   sync)
     mkdir -p "$RAW_DIR"
@@ -71,7 +79,7 @@ case "${1:-}" in
     "$PY" "$ROOT/bin/build_dashboard.py"
     ;;
   today|week|month|dashboard)
-    sync_files
+    if [ "$GARMIN_UPDATE" != 1 ]; then sync_files; fi
     analyse
     if [ "$1" = dashboard ]; then
       "$PY" "$ROOT/bin/build_dashboard.py"
