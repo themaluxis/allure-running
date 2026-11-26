@@ -7,7 +7,7 @@ calculées à pleine résolution ici, puis des flux sous-échantillonnés sont c
 pour le dashboard. Les champs historiques (date_debut, distance_metres, splits_km…)
 sont préservés pour report.py et l'agent.
 """
-import bisect, csv, hashlib, json, math, os, statistics, sys
+import bisect, csv, hashlib, json, math, os, pickle, statistics, sys
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -36,6 +36,11 @@ GPX_NUMERIC_TYPES = {'9': 'running'}  # <type>9</type> : course à pied dans les
 WALK_CAD = 140.0              # pas/min : en dessous (et lent), on considère que c'est de la marche
 WALK_SPD = 2.2                # m/s (~7:35 /km)
 USER_DIR = STATE / 'user'     # réglages saisis dans le dashboard (profil.json, annotations.json, programme.json)
+# Cache de lecture : relire un FIT avec fitparse coûte jusqu'à ~5 s sur le Pi et tous les fichiers étaient relus à chaque
+# mise à jour. On garde le résultat brut des lecteurs (avant analyse) par empreinte du fichier ; la clé inclut le code de
+# parse.py, donc toute modification du parseur invalide le cache. L'analyse, elle, est toujours refaite (profil athlète).
+READ_CACHE = STATE / 'cache' / 'read'
+CODE_FP = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:12]
 
 
 # ----------------------------------------------------------------------------- utilitaires
@@ -317,6 +322,42 @@ def csv_read(p):
 
 
 READERS = {'.fit': fit_read, '.tcx': tcx_read, '.gpx': gpx_read, '.kml': kml_read, '.csv': csv_read}
+
+
+def garmin_type(p, raw):
+    """Exports TCX de garmin_sync.py : le type réel (walking, hiking…) est dans garmin-<id>.json, le TCX dit juste « Other ».
+    Appliqué hors cache (après lecture ou chargement), pour qu'un fichier de type ajouté après coup soit pris en compte."""
+    side = p.with_suffix('.json')
+    if raw.get('fmt') == 'tcx' and raw['meta'].get('sport') in ('other', 'unknown', 'generic') and side.is_file():
+        try:
+            key = norm_type(json.loads(side.read_text(encoding='utf-8')).get('typeKey') or '')
+        except (OSError, ValueError, AttributeError):
+            key = ''
+        if key:
+            raw['meta']['sport'] = key
+    return raw
+
+
+def read_cached(p, h):
+    """READERS[...] avec cache disque. Renvoie toujours un objet neuf : analyse() modifie les enregistrements."""
+    c = READ_CACHE / f'{h}-{CODE_FP}.pkl'
+    try:
+        with c.open('rb') as f:
+            return garmin_type(p, pickle.load(f))
+    except FileNotFoundError:
+        pass
+    except Exception:  # noqa: BLE001 - cache illisible : on relit le fichier source
+        c.unlink(missing_ok=True)
+    raw = READERS[p.suffix.lower()](p)
+    try:
+        READ_CACHE.mkdir(parents=True, exist_ok=True)
+        tmp = c.with_suffix('.tmp')
+        with tmp.open('wb') as f:
+            pickle.dump(raw, f, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, c)
+    except Exception:  # noqa: BLE001 - cache non inscriptible : sans conséquence
+        pass
+    return garmin_type(p, raw)
 
 
 # ----------------------------------------------------------------------------- analyse
@@ -708,7 +749,7 @@ def main():
             h = digest(p); hashes[rel] = h
             if p.suffix.lower() == '.csv' and is_health_csv(p):
                 ignored.append(rel); continue  # traité par bin/health.py, pas une activité
-            raw = READERS[p.suffix.lower()](p)
+            raw = read_cached(p, h)
             track = gps_track(raw)
             if len(track) >= 10:
                 tracks[rel] = track
@@ -745,7 +786,7 @@ def main():
             donors = sorted((x for x in g if x is not a and x['_fichier'] in tracks), key=lambda x: -len(tracks[x['_fichier']]))
             if donors:
                 try:
-                    src = RAW / a['_fichier']; raw = READERS[src.suffix.lower()](src)
+                    src = RAW / a['_fichier']; raw = read_cached(src, hashes[a['_fichier']])
                     if inject_gps(raw, tracks[donors[0]['_fichier']]) > len(raw['recs']) * 0.5:
                         b = analyse(raw, src)
                         if b.get('gps'):
@@ -802,6 +843,10 @@ def main():
     json.dump({'files': hashes, 'processed_at': datetime.now(timezone.utc).isoformat(), 'activities': len(canonical), 'ignored': sorted(ignored), 'schema': 3},
               open(STATE / 'processed.json', 'w'), ensure_ascii=False, indent=2)
     json.dump(errors, open(STATE / 'errors.json', 'w'), ensure_ascii=False, indent=2)
+    live = {f'{h}-{CODE_FP}.pkl' for h in hashes.values()}
+    for c in READ_CACHE.glob('*.pkl') if READ_CACHE.is_dir() else []:
+        if c.name not in live:
+            c.unlink(missing_ok=True)  # fichier source disparu ou ancienne version du parseur
     print(json.dumps({'fichiers_trouves': len(files), 'activites_normalisees': len(canonical), 'courses': sum(1 for a in canonical if a['course']),
                       'avec_gps': sum(1 for a in canonical if a.get('gps')), 'fichiers_non_activite': len(ignored), 'erreurs': errors}, ensure_ascii=False))
     if errors:

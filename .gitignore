@@ -28,3 +28,6 @@ __pycache__/
 
 # Données des autres profils
 profiles/
+
+# Métadonnées macOS (AppleDouble)
+._*

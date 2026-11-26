@@ -1290,12 +1290,36 @@ applyTheme(theme);
 $('themeBtn').addEventListener('click', () => { theme = theme === 'auto' ? 'dark' : theme === 'dark' ? 'light' : 'auto'; try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* ignore */ } applyTheme(theme); if (currentMap) { currentMap.remove(); currentMap = null; } renderCurrent(); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme === 'auto') { applyTheme('auto'); renderCurrent(); } });
 // mise à jour
+// Le serveur répond 202 tout de suite et lance la mise à jour en fond ; on suit GET /api/update/status
+// (une requête longue serait coupée par le reverse proxy / Cloudflare avant la fin).
+async function followUpdate(startedAt) {
+  const b = $('updateBtn'); const t0 = Date.now(); let fails = 0;
+  b.disabled = true; b.textContent = 'Mise à jour…'; toast('Synchronisation et analyse en cours…', 600000);
+  while (Date.now() - t0 < 25 * 60000) {
+    await new Promise(res => setTimeout(res, 2500));
+    let job = null;
+    try { const r = await fetch(`/api/update/status${PQ}`, { credentials: 'same-origin', cache: 'no-store' }); const d = await r.json(); if (r.ok && d.ok) job = d.job; } catch (e) { /* proxy ou réseau : on réessaie */ }
+    if (!job) { if (++fails >= 8) break; continue; }
+    fails = 0;
+    b.textContent = `Mise à jour… ${Math.round((Date.now() - t0) / 1000)} s`;
+    if (job.state === 'running') continue;
+    if (job.state === 'ok' && (!startedAt || job.started_at >= startedAt)) { b.textContent = '✓ Terminé'; toast('Mise à jour terminée, rechargement…'); setTimeout(() => location.reload(), 700); return; }
+    throw new Error(job.error || 'La mise à jour a échoué.');
+  }
+  throw new Error('Plus de nouvelles du serveur : la mise à jour continue peut-être, recharge la page dans une minute.');
+}
+function updateFailed(e) { const b = $('updateBtn'); b.disabled = false; b.textContent = '↻ Réessayer'; toast(e.message || 'Impossible de lancer la mise à jour.', 12000); }
 $('updateBtn').addEventListener('click', async () => {
-  const b = $('updateBtn'); if (location.protocol === 'file:') return toast('Ouvre le dashboard via le serveur pour lancer une mise à jour.');
-  b.disabled = true; b.textContent = 'Mise à jour…'; toast('Synchronisation et analyse en cours (peut prendre une minute)…', 20000);
-  try { const r = await fetch(`/api/update${PQ}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store' }); const data = await r.json().catch(() => ({})); if (!r.ok || !data.ok) throw new Error(data.error || 'La mise à jour a échoué.'); b.textContent = '✓ Terminé'; toast('Mise à jour terminée, rechargement…'); setTimeout(() => location.reload(), 700); }
-  catch (e) { b.disabled = false; b.textContent = '↻ Réessayer'; toast(e.message || 'Impossible de lancer la mise à jour.'); }
+  if (!SERVER) return toast('Ouvre le dashboard via le serveur pour lancer une mise à jour.');
+  const b = $('updateBtn'); b.disabled = true; b.textContent = 'Mise à jour…';
+  try {
+    const r = await fetch(`/api/update${PQ}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store' }); const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.ok) throw new Error(data.error || `Lancement de la mise à jour impossible (HTTP ${r.status}).`);
+    await followUpdate(data.job && data.job.started_at);
+  } catch (e) { updateFailed(e); }
 });
+// Page rechargée pendant une mise à jour : on reprend le suivi.
+if (SERVER) fetch(`/api/update/status${PQ}`, { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).then(d => { if (d && d.ok && d.job && d.job.state === 'running' && !d.job.autre_profil) followUpdate(d.job.started_at).catch(updateFailed); }).catch(() => {});
 // état de synchro
 (function syncStatus() {
   const e = DB.etat || {}; const s = $('syncStatus'); const last = e.derniere_synchro ? new Date(e.derniere_synchro) : null;

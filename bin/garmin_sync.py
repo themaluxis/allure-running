@@ -37,7 +37,7 @@ def run(profile: str, limit: int = 20) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     # Run inside the exact, isolated Garmin MCP environment where garminconnect
     # is already installed. No token is passed on argv or copied to ALLURE.
-    code = r'''import base64, os, sys, tempfile
+    code = r'''import base64, json, os, sys, tempfile
 from pathlib import Path
 from garminconnect import Garmin
 profile, out_dir, limit = sys.argv[1], Path(sys.argv[2]), int(sys.argv[3])
@@ -59,7 +59,7 @@ while len(rows) < limit and start < 500:
     for row in page:
         kind = row.get("activityType", {})
         sport = str(kind.get("typeKey", "") if isinstance(kind, dict) else kind).lower()
-        if sport and any(s in sport for s in ("running", "trail_running", "treadmill_running")):
+        if sport and any(s in sport for s in ("running", "walking", "hiking")):  # course + marche/rando (avant : course uniquement)
             rows.append(row)
             if len(rows) >= limit: break
     start += len(page)
@@ -69,6 +69,12 @@ for row in rows:
     activity_id = str(row.get("activityId") or row.get("activity_id") or "")
     if not activity_id.isdigit(): continue
     dest = out_dir / f"garmin-{activity_id}.tcx"
+    # Le TCX ne connaît que Running/Biking/Other : on garde le type Garmin (walking, hiking…) à côté pour parse.py.
+    meta = out_dir / f"garmin-{activity_id}.json"
+    kind = row.get("activityType", {})
+    type_key = str(kind.get("typeKey", "") if isinstance(kind, dict) else kind).lower()
+    if type_key and not meta.exists():
+        meta.write_text(json.dumps({"activityId": activity_id, "typeKey": type_key}), encoding="utf-8")
     if dest.exists() and dest.stat().st_size > 100: continue
     print("stage=download", file=sys.stderr)
     data = client.download_activity(activity_id, dl_fmt=Garmin.ActivityDownloadFormat.TCX)

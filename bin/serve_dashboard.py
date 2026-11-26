@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
-import json, os, re, socket, subprocess, sys, threading
+import json, os, re, socket, subprocess, sys, threading, time
 
 # Les variables ALLURE_* ne servent qu'aux tests locaux ; en production les valeurs par défaut s'appliquent.
 ROOT = Path(os.environ.get('ALLURE_ROOT') or '/home/dietpi/.hermes/running')
@@ -20,7 +20,9 @@ PROXY_IP = os.environ.get('ALLURE_PROXY_IP') or '192.168.1.21'
 PUBLIC_HOST = os.environ.get('ALLURE_PUBLIC_HOST') or 'run.maxencecaboche.fr'
 PUBLIC_ORIGIN = os.environ.get('ALLURE_PUBLIC_ORIGIN') or f'https://{PUBLIC_HOST}'
 UPDATE_SOCKET = os.environ.get('ALLURE_UPDATE_SOCKET') or '/run/running-dashboard-update.sock'
-UPDATE_LOCK = threading.Lock()
+UPDATE_LOCK = threading.Lock()       # tenu par le thread de mise à jour pendant toute sa durée
+UPDATE_JOB_LOCK = threading.Lock()   # protège UPDATE_JOB
+UPDATE_JOB = {'state': 'idle'}       # dernière mise à jour : state = idle | running | ok | error
 # Réglages saisis dans le dashboard : un fichier JSON par clé, seul endroit où ce serveur écrit.
 # `demande` = bilan de la semaine envoyé à Hermes ; `proposition` (semaine suivante écrite par Hermes) est en lecture seule.
 USER_KEYS = ('profil', 'programme', 'annotations', 'demande')
@@ -44,6 +46,41 @@ def load_profiles():
     if default not in out:
         out[default] = ROOT
     return default, out
+
+
+def update_job():
+    with UPDATE_JOB_LOCK:
+        return dict(UPDATE_JOB)
+
+
+def run_update(pid, root):
+    """Thread de fond : déclenche running-dashboard-update via sa socket et attend la fin. UPDATE_LOCK est déjà pris."""
+    page = root / 'dashboard.html'
+    error = None
+    tail = b''
+    try:
+        before = page.stat().st_mtime_ns if page.exists() else 0
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as trigger:
+            trigger.settimeout(1200)
+            trigger.connect(UPDATE_SOCKET)
+            trigger.sendall(f'{pid}\n'.encode('ascii'))  # le service de mise à jour lit le profil sur son entrée
+            trigger.shutdown(socket.SHUT_WR)
+            while chunk := trigger.recv(4096):
+                tail = (tail + chunk)[-4096:]  # sortie du script (stdout/stderr hérités de la socket)
+        after = page.stat().st_mtime_ns if page.exists() else 0
+        if after <= before:
+            lines = [l for l in tail.decode('utf-8', 'replace').splitlines() if l.strip()]
+            detail = f' Dernier message : {lines[-1][:300]}' if lines else ''
+            error = f'La mise à jour a échoué.{detail} Voir le journal de running-dashboard-update.'
+    except (OSError, TimeoutError) as exc:
+        error = f'Déclencheur indisponible ou délai dépassé ({type(exc).__name__}). Voir le journal de running-dashboard-update.'
+    except Exception as exc:  # noqa: BLE001 - le thread ne doit jamais laisser l'état bloqué sur « running »
+        error = f'Erreur inattendue : {type(exc).__name__}: {exc}'
+    finally:
+        with UPDATE_JOB_LOCK:
+            UPDATE_JOB.update({'state': 'error' if error else 'ok', 'finished_at': time.time(), 'error': error})
+        UPDATE_LOCK.release()
+    print(f'update {pid}: {"KO " + error if error else "OK"}', flush=True)
 
 
 def read_user(root):
@@ -109,6 +146,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if path == '/api/state' and not head_only:
             if self._proxy_only():
                 self._json(200, {'ok': True, 'profil_allure': pid, **read_user(root)})
+            return
+        if path == '/api/update/status' and not head_only:
+            if self._proxy_only():
+                job = update_job()
+                if job.get('profil') not in (None, pid):
+                    job = {'state': 'running' if job.get('state') == 'running' else 'idle', 'autre_profil': True}
+                self._json(200, {'ok': True, 'job': job})
             return
         if path not in ('/', '/dashboard.html'):
             self.send_error(404)
@@ -219,29 +263,21 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if length != 0 or self.headers.get('Transfer-Encoding'):
             self._json(400, {'ok': False, 'error': 'Corps de requête inattendu.'})
             return
+        # La mise à jour dure 1 à 2 minutes : plus que le délai du reverse proxy / de Cloudflare. On répond donc 202
+        # tout de suite et la page interroge GET /api/update/status jusqu'à la fin.
         if not UPDATE_LOCK.acquire(blocking=False):
-            self._json(409, {'ok': False, 'error': 'Une mise à jour est déjà en cours.'})
+            job = update_job()
+            if job.get('state') == 'running' and job.get('profil') == pid:
+                self._json(202, {'ok': True, 'job': job})  # déjà lancée pour ce profil : la page suit celle-ci
+            else:
+                self._json(409, {'ok': False, 'error': 'Une mise à jour est déjà en cours pour un autre profil.'})
             return
-        page = root / 'dashboard.html'
-        try:
-            before = page.stat().st_mtime_ns if page.exists() else 0
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as trigger:
-                trigger.settimeout(900)
-                trigger.connect(UPDATE_SOCKET)
-                trigger.sendall(f'{pid}\n'.encode('ascii'))  # le service de mise à jour lit le profil sur son entrée
-                trigger.shutdown(socket.SHUT_WR)
-                while trigger.recv(4096):
-                    pass
-            after = page.stat().st_mtime_ns if page.exists() else 0
-        except (OSError, TimeoutError):
-            self._json(503, {'ok': False, 'error': 'Déclencheur indisponible ou délai dépassé. Vérifie le journal de running-dashboard-update.'})
-            return
-        finally:
-            UPDATE_LOCK.release()
-        if after <= before:
-            self._json(503, {'ok': False, 'error': 'La mise à jour a échoué. Vérifie le journal de running-dashboard-update.'})
-            return
-        self._json(200, {'ok': True, 'message': 'Mise à jour terminée.'})
+        with UPDATE_JOB_LOCK:
+            UPDATE_JOB.clear()
+            UPDATE_JOB.update({'state': 'running', 'profil': pid, 'started_at': time.time()})
+            job = dict(UPDATE_JOB)
+        threading.Thread(target=run_update, args=(pid, root), daemon=True, name=f'update-{pid}').start()
+        self._json(202, {'ok': True, 'job': job})
 
 
 if __name__ == '__main__':
