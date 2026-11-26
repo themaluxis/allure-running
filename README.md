@@ -62,7 +62,7 @@ running-job.json           consignes pour l'agent qui résume les sorties
    ```
 
 3. `./running.sh dashboard` synchronise, analyse et génère `dashboard.html`. `./running.sh build` refait l'analyse et le dashboard sans synchroniser.
-4. Servir : `bin/serve_dashboard.py` (voir `deploy/` pour systemd). L’authentification utilisateur est gérée par le reverse proxy. Le serveur backend n’accepte que les connexions depuis l’IP du proxy configurée (`PROXY_IP`) ; ne rends pas ce port accessible directement à d’autres clients. Le bouton de mise à jour vérifie l’origine HTTPS publique.
+4. Servir : `bin/serve_dashboard.py` (voir `deploy/` pour systemd). L’authentification utilisateur est assurée par le reverse proxy HTTPS. Le backend écoute sur `192.168.1.22:8092` et n’accepte que les connexions venant du proxy (`192.168.1.21`) ; ne l’expose pas directement. Le bouton de mise à jour vérifie l’origine HTTPS publique.
 
 ## Profil athlète (`athlete.json`)
 

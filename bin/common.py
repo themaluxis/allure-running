@@ -34,7 +34,7 @@ def current_profile():
     default, all_ = profiles()
     pid = os.environ.get('ALLURE_PROFILE') or default
     return pid, pid == default, all_
-USER_KEYS = ('profil', 'programme', 'annotations')
+USER_KEYS = ('profil', 'programme', 'annotations', 'demande', 'proposition')
 
 
 def read_json(path, default):

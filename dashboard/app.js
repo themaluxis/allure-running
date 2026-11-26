@@ -61,11 +61,12 @@ const SERVER = location.protocol !== 'file:';
 const PROFILE = DB.profil || { id: '', nom: '', defaut: true, autres: [] };
 const PQ = PROFILE.id ? `?p=${encodeURIComponent(PROFILE.id)}` : '';
 const LS_NS = PROFILE.defaut ? 'allure' : `allure.${PROFILE.id}`;
-const LS_USER = { profil: `${LS_NS}.settings.v1`, programme: `${LS_NS}.program.v1`, annotations: `${LS_NS}.annotations.v1` };
+const LS_USER = { profil: `${LS_NS}.settings.v1`, programme: `${LS_NS}.program.v1`, annotations: `${LS_NS}.annotations.v1`, demande: `${LS_NS}.coachrequest.v1` };
 const lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* stockage indisponible */ } };
 const isObj = o => !!o && typeof o === 'object' && !Array.isArray(o);
-const U = { profil: null, programme: null, annotations: null };
+// `proposition` (semaine suivante écrite par Hermes) est en lecture seule : jamais renvoyée au serveur ni gardée en local.
+const U = { profil: null, programme: null, annotations: null, demande: null, proposition: null };
 for (const k of Object.keys(U)) { const emb = (DB.utilisateur || {})[k]; U[k] = isObj(emb) ? emb : null; }
 async function pushUser(key, quiet = false) {
   lsSet(LS_USER[key], U[key]);
@@ -82,6 +83,7 @@ async function syncUser() {
   if (SERVER) { try { const r = await fetch(`/api/state${PQ}`, { credentials: 'same-origin', cache: 'no-store' }); if (r.ok) remote = await r.json(); } catch (e) { /* hors ligne */ } }
   let changed = false;
   for (const k of Object.keys(U)) {
+    if (k === 'proposition') { if (remote) { const v = isObj(remote[k]) ? remote[k] : null; if (JSON.stringify(v) !== JSON.stringify(U[k])) { U[k] = v; changed = true; } } continue; }
     const local = lsGet(LS_USER[k]);
     if (remote && isObj(remote[k]) && Object.keys(remote[k]).length) { if (JSON.stringify(remote[k]) !== JSON.stringify(U[k])) { U[k] = remote[k]; changed = true; } lsSet(LS_USER[k], U[k]); }
     else if (!(isObj(U[k]) && Object.keys(U[k]).length) && isObj(local) && Object.keys(local).length) { U[k] = local; changed = true; if (remote) pushUser(k, true); }
@@ -431,7 +433,7 @@ function sessionTarget(s) {
   if (!bits.length && ['facile', 'longue', 'recup'].includes(sessionType(s))) { if (HR.bounds) bits.push(`Z2 : ${Math.round(HR.bounds[0])}–${Math.round(HR.bounds[1])} bpm`); bits.push('tu dois pouvoir parler'); }
   return bits.join(' · ');
 }
-const sessionSize = s => `${fr(s.minutes)} min${s.distance_km ? ` · ${fr(s.distance_km, 1)} km` : ''}`;
+const sessionSize = s => `${fr(s.minutes)} min${s.minutes_course != null && s.minutes_course !== s.minutes && !['renfo', 'marche'].includes(s.type) ? ` dont ${fr(s.minutes_course)} de course` : ''}${s.distance_km ? ` · ${fr(s.distance_km, 1)} km` : ''}`;
 // Une sortie enregistrée le jour d'une séance prévue la valide automatiquement (uniquement une fois le serveur lu).
 function autoMatchProgram() {
   if (!PROGRAM) return false; const today = dayKey(NOW); let changed = false;
@@ -466,6 +468,7 @@ function renderNextCard() {
   if (todays.length) { box.innerHTML = block(todays[0], 'Aujourd’hui'); cls += ' is-today'; }
   else if (ranToday) { const v = runVerdict(ranToday); box.innerHTML = `<div class="nexthead"><span class="eyebrow">Aujourd’hui</span>${prog}</div><h2>C’est fait : ${fmtKm(ranToday.distance_metres)} km en ${fmtDur(ranToday.duree_secondes)}.</h2><p>${v ? v.text + ' ' : ''}${next ? `Prochaine séance : <b>${esc(next.title)}</b>, ${when(next).toLowerCase()} (${sessionSize(next)}).` : 'Plus de séance prévue au programme.'}</p><div class="nextbtns"><a class="btn" href="#sortie/${esc(ranToday.id)}">Voir la sortie</a><a class="btn" href="#programme">Programme</a></div>`; cls += ' is-done'; }
   else if (next) { box.innerHTML = block(next, `Repos aujourd’hui · prochaine séance ${when(next)}`); }
+  else if (PROGRAM.mode === 'hebdomadaire') { const pr = pendingProposal(); box.innerHTML = `<div class="nexthead"><span class="eyebrow">Ta prochaine étape</span></div><h2>${pr ? 'La semaine suivante t’attend' : 'Semaine terminée'}</h2><p>${pr ? `Hermes propose : <b>${esc(pr.decision)}</b> — ${esc(pr.semaine?.theme || '')}. Relis-la puis applique-la.` : 'Remplis ton bilan : Hermes prépare la semaine suivante à partir de tes données et de ton ressenti.'}</p><div class="nextbtns"><a class="btn primary" href="#programme">${pr ? 'Voir la proposition' : 'Faire mon bilan'}</a></div>`; }
   else { box.innerHTML = `<div class="nexthead"><span class="eyebrow">Ta prochaine étape</span></div><h2>Programme terminé 🎉</h2><p>Demande à Hermes le bilan et la suite.</p><div class="nextbtns"><a class="btn primary" href="#programme">Voir le programme</a></div>`; }
   box.className = cls;
 }
@@ -1053,6 +1056,7 @@ async function importProgramBackup(input) {
 }
 function hermesCard(hasPlan) {
   const prompts = hasPlan ? [
+    'Prépare ma semaine suivante dans ALLURE à partir de mon bilan et du cadre du programme.',
     'Fais le bilan de ma semaine par rapport à mon programme ALLURE et dis-moi quoi ajuster.',
     'Adapte mon programme ALLURE : cette semaine je ne peux courir que … (précise tes jours).',
     'Mon objectif a changé : … Reconstruis mon programme ALLURE à partir d’aujourd’hui.',
@@ -1096,6 +1100,78 @@ function quickStartCard() {
   form.querySelector('#programImportFile').onchange = e => importProgramBackup(e.currentTarget);
   return setup;
 }
+// ---------------------------------------------------------------------------- programme hebdomadaire : bilan, proposition, cadre
+const PE_LABELS = { niveau: 'Niveau', semaine: 'Semaine', bilan_precedent: 'Bilan précédent', problemes: 'Problèmes éventuels', priorite: 'Priorité suivante' };
+const pendingProposal = () => { const p = U.proposition; return isObj(p) && p.statut === 'proposee' && Array.isArray(p.sessions) ? p : null; };
+function pointEtapeHtml(pe) { return isObj(pe) ? `<ul class="pstage">${Object.entries(PE_LABELS).filter(([k]) => pe[k]).map(([k, l]) => `<li><b>${l} :</b> ${esc(pe[k])}</li>`).join('')}</ul>` : ''; }
+function proposalTable(sessions) {
+  const rows = sessions.slice().sort((a, b) => a.date.localeCompare(b.date)).map(s => `<tr><td>${esc(cap(fmtDate(localDay(s.date), { weekday: 'long', day: 'numeric' })))}</td><td><i class="dot t-${sessionType(s)}"></i>${esc(s.title)}</td><td>${sessionSize(s)}</td><td>${Array.isArray(s.etapes) && s.etapes.length ? s.etapes.map(x => `${esc(x.label)}${x.minutes ? ` ${fr(x.minutes)} min` : ''}`).join(' + ') : '—'}</td><td>${sessionTarget(s) || '—'}</td><td>${esc(s.pourquoi || '')}</td></tr>`).join('');
+  return `<div class="ptablewrap"><table class="ptable"><thead><tr><th>Jour</th><th>Séance</th><th>Durée</th><th>Structure</th><th>Cible</th><th>Objectif</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+async function acceptProposal(btn, prop) {
+  btn.disabled = true; btn.textContent = 'Application…';
+  try {
+    const r = await fetch(`/api/programme/accepter${PQ}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: prop.id }) });
+    const data = await r.json().catch(() => ({})); if (!r.ok || !data.ok) throw new Error(data.error || 'Application impossible.');
+    toast('Semaine ajoutée au programme.'); await syncUser(); renderCurrent();
+  } catch (e) { toast(e.message || 'Application impossible.'); btn.disabled = false; btn.textContent = 'Appliquer au programme'; }
+}
+function coachCard() {
+  const box = el('div', { class: 'card panel coachcard' }); const prop = pendingProposal(); const dem = isObj(U.demande) && U.demande.id ? U.demande : null;
+  const last = (PROGRAM.bilans || []).slice(-1)[0];
+  if (prop) {
+    const wd = localDay(prop.semaine.debut);
+    box.innerHTML = `<div class="panelhead"><div><span class="eyebrow">Proposition d’Hermes · ${esc(fmtDate(prop.creeLe, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span><h2>Semaine du ${esc(fmtDate(wd, { day: 'numeric', month: 'long' }))} · ${esc(prop.semaine.theme || '')}</h2></div><span class="pdecision d-${esc((prop.decision || '').normalize('NFD').replace(/[^A-Za-z]/g, '').toLowerCase())}">${esc(prop.decision)}</span></div>
+      <p><b>Pourquoi :</b> ${esc(prop.justification)}</p>${prop.semaine.note ? `<p class="program-muted">${esc(prop.semaine.note)}</p>` : ''}
+      <details class="presume"><summary>Bilan de la semaine écoulée</summary><p>${esc(prop.bilan)}</p></details>
+      ${proposalTable(prop.sessions)}
+      <h3 class="psub">Point d’étape</h3>${pointEtapeHtml(prop.point_etape)}
+      ${(prop.avertissements || []).length ? `<p class="program-muted">⚠️ ${prop.avertissements.map(esc).join(' · ')}</p>` : ''}
+      <div class="fbtns"><button class="btn primary" type="button" data-accept>Appliquer au programme</button></div>
+      <p class="program-muted">Les séances prévues de cette semaine sont remplacées ; les séances déjà faites restent. Pour changer quelque chose, réponds à Hermes sur Discord ou envoie un nouveau bilan.</p>`;
+    box.querySelector('[data-accept]').onclick = e => acceptProposal(e.currentTarget, prop);
+  } else {
+    const waiting = dem && (!U.proposition || U.proposition.demandeId !== dem.id);
+    const b = (dem && dem.bilan) || {};
+    const opt = (v, cur) => `<option value="${v}"${String(cur ?? '') === String(v) ? ' selected' : ''}>${v === '' ? '—' : v}</option>`;
+    const scale = (name, label, hint) => `<div class="f"><label>${label}</label><select name="${name}">${['', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => opt(v, b[name])).join('')}</select><small>${hint}</small></div>`;
+    box.innerHTML = `<div class="panelhead"><div><span class="eyebrow">Semaine suivante</span><h2>Bilan de la semaine → proposition d’Hermes</h2><p>Hermes lit tes sorties dans ALLURE ; ajoute ici ce que la montre ne sait pas. Il répond par une proposition (PROGRESSER, RÉPÉTER ou ALLÉGER) qui s’affichera ici, à appliquer d’un clic.</p></div></div>
+      ${waiting ? `<p class="coachwait">⏳ Bilan envoyé le ${esc(fmtDate(dem.creeLe, { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}. Hermes prépare la semaine (quelques minutes) et te prévient sur Discord. <button class="btn" type="button" data-reload>Actualiser</button></p>` : ''}
+      ${last ? `<details class="presume"><summary>Dernière décision : ${esc(last.decision)} (semaine du ${esc(fmtDate(localDay(last.semaine), { day: 'numeric', month: 'short' }))})</summary><p>${esc(last.justification)}</p></details>` : ''}
+      <form class="form coachform">${scale('rpe', 'Effort moyen des sorties (RPE /10)', '3–4 = facile, conversation possible')}<div class="f"><label>Test de parole</label><select name="parole">${['', 'phrases complètes', 'phrases courtes', 'quelques mots'].map(v => opt(v, b.parole)).join('')}</select><small>Pendant les footings</small></div>
+      ${scale('douleur', 'Douleur max (/10)', '0 = aucune')}<div class="f"><label>Localisation de la douleur</label><input name="douleur_lieu" maxlength="120" value="${esc(b.douleur_lieu || '')}" placeholder="aucune"></div>
+      <div class="f"><label>Sommeil moyen (h)</label><input name="sommeil_h" type="number" min="3" max="12" step="0.5" value="${esc(b.sommeil_h ?? '')}"></div>${scale('sommeil_qualite', 'Qualité du sommeil (/10)', '')}
+      ${scale('fatigue', 'Fatigue (/10)', '')}${scale('stress', 'Stress (/10)', '')}
+      <div class="f"><label>Renforcement fait</label><select name="renfo">${['', 0, 1, 2].map(v => opt(v, b.renfo)).join('')}</select><small>séances cette semaine</small></div><div class="f"><label>Séances manquées</label><input name="manquees" maxlength="200" value="${esc(b.manquees || '')}" placeholder="aucune"></div>
+      <div class="f full"><label>Sensations pendant / après / le lendemain</label><textarea name="sensations" maxlength="800" rows="2">${esc(b.sensations || '')}</textarea></div>
+      <div class="f full"><label>Contraintes pour la semaine prochaine</label><textarea name="contraintes" maxlength="500" rows="2" placeholder="Jours disponibles, déplacement, fêtes…">${esc(b.contraintes || '')}</textarea></div>
+      <div class="fbtns"><button class="btn primary" type="submit">${waiting ? 'Renvoyer le bilan' : 'Envoyer le bilan à Hermes'}</button></div></form>
+      ${PROGRAM.point_etape ? `<details class="presume"><summary>Point d’étape actuel</summary>${pointEtapeHtml(PROGRAM.point_etape)}</details>` : ''}`;
+    const f = box.querySelector('form');
+    f.onsubmit = async e => {
+      e.preventDefault(); const fd = new FormData(f); const bilan = {};
+      for (const [k, v] of fd.entries()) { if (v === '') continue; bilan[k] = ['rpe', 'douleur', 'sommeil_h', 'sommeil_qualite', 'fatigue', 'stress', 'renfo'].includes(k) ? Number(v) : String(v); }
+      U.demande = { id: `d-${Date.now().toString(36)}`, creeLe: new Date().toISOString(), semaine: dayKey(monday(NOW)), bilan };
+      const ok = await pushUser('demande'); toast(ok ? 'Bilan envoyé : Hermes prépare la semaine suivante.' : 'Envoi impossible pour le moment.'); renderProgramme();
+    };
+    const rl = box.querySelector('[data-reload]'); if (rl) rl.onclick = async () => { await syncUser(); renderProgramme(); };
+  }
+  return box;
+}
+function cadreCard(c) {
+  const list = xs => Array.isArray(xs) && xs.length ? `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  const sec = (t, body) => body ? `<h3 class="psub">${t}</h3>${body}` : '';
+  const o = c.objectifs || {};
+  const objectifs = list([o.principal && `Principal : ${o.principal}`, o.secondaire && `Secondaire : ${o.secondaire}`, o.long_terme && `Plus tard : ${o.long_terme}`, o.course_cible && `Course cible : ${o.course_cible}`].filter(Boolean));
+  const phases = Array.isArray(c.phases) ? `<ol>${c.phases.map(p => `<li><b>${esc(p.nom)}</b> — ${esc(p.contenu)}</li>`).join('')}</ol>` : '';
+  const r = c.renforcement || {};
+  const d = el('details', { class: 'card panel cadre' });
+  d.innerHTML = `<summary><b>Le cadre du programme</b><small>règles suivies par Hermes${c.maj ? ` · ${esc(fmtDate(localDay(c.maj), { day: 'numeric', month: 'long', year: 'numeric' }))}` : ''}</small></summary>
+    ${sec('Objectifs', objectifs)}${sec('Profil', list(c.profil))}${sec('Règles', list(c.regles))}${sec('Phases indicatives', phases)}
+    ${sec('Renforcement', `${r.consigne ? `<p>${esc(r.consigne)}</p>` : ''}${list(r.exercices)}`)}${sec('Sécurité', c.securite ? `<p>${esc(c.securite)}</p>` : '')}
+    ${sec('Bilan hebdomadaire', `${list(c.bilan?.collecte)}${c.bilan?.decision ? `<p>${esc(c.bilan.decision)}</p>` : ''}`)}`;
+  return d;
+}
 function renderProgramme() {
   const host = $('programmePanel'); host.innerHTML = '';
   if (!PROGRAM) { host.append(hermesCard(false), quickStartCard()); return; }
@@ -1107,12 +1183,14 @@ function renderProgramme() {
   const weekKey = s => dayKey(monday(localDay(s.date))); const thisKey = dayKey(monday(NOW));
   const theme = k => (PROGRAM.semaines || []).find(w => w.debut === k) || {};
   // --- en-tête
-  host.append(el('div', { class: 'card panel program-summary', html: `<div class="program-summary-top"><div><div class="eyebrow">${PROGRAM.auteur === 'hermes' ? 'Conçu avec Hermes' : 'Programme'} · semaine ${curWeek} sur ${totalWeeks}</div><h2>${esc(PROGRAM.titre || 'Mon programme')}</h2>${PROGRAM.objectif ? `<p>${esc(PROGRAM.objectif)}</p>` : ''}</div><div class="program-count"><b>${due.length ? Math.round(doneDue / due.length * 100) + ' %' : '—'}</b><span>des séances prévues<br>jusqu’ici sont faites</span></div></div><div class="program-progress"><i style="width:${Math.round(done / sorted.length * 100)}%"></i></div><div class="program-muted">${done} séance${done > 1 ? 's' : ''} faite${done > 1 ? 's' : ''} sur ${sorted.length} · du ${fmtDate(start, { day: 'numeric', month: 'long' })} au ${fmtDate(end, { day: 'numeric', month: 'long', year: 'numeric' })}${PROGRAM.maj ? ` · mis à jour le ${fmtDate(PROGRAM.maj, { day: 'numeric', month: 'short' })}` : ''}</div>${PROGRAM.resume ? `<details class="presume"><summary>La logique du plan</summary><p>${esc(PROGRAM.resume)}</p></details>` : ''}` }));
+  host.append(el('div', { class: 'card panel program-summary', html: `<div class="program-summary-top"><div><div class="eyebrow">${PROGRAM.auteur === 'hermes' ? 'Conçu avec Hermes' : 'Programme'} · semaine ${curWeek}${PROGRAM.mode === 'hebdomadaire' ? ' · une semaine à la fois' : ` sur ${totalWeeks}`}</div><h2>${esc(PROGRAM.titre || 'Mon programme')}</h2>${PROGRAM.objectif ? `<p>${esc(PROGRAM.objectif)}</p>` : ''}</div><div class="program-count"><b>${due.length ? Math.round(doneDue / due.length * 100) + ' %' : '—'}</b><span>des séances prévues<br>jusqu’ici sont faites</span></div></div><div class="program-progress"><i style="width:${Math.round(done / sorted.length * 100)}%"></i></div><div class="program-muted">${done} séance${done > 1 ? 's' : ''} faite${done > 1 ? 's' : ''} sur ${sorted.length} · du ${fmtDate(start, { day: 'numeric', month: 'long' })} au ${fmtDate(end, { day: 'numeric', month: 'long', year: 'numeric' })}${PROGRAM.maj ? ` · mis à jour le ${fmtDate(PROGRAM.maj, { day: 'numeric', month: 'short' })}` : ''}</div>${PROGRAM.resume ? `<details class="presume"><summary>La logique du plan</summary><p>${esc(PROGRAM.resume)}</p></details>` : ''}` }));
   // --- la semaine en un coup d'œil
   const strip = el('div', { class: 'card panel weekstrip' });
   const th = theme(thisKey);
   strip.innerHTML = `<div class="panelhead"><div><h2>Cette semaine${th.theme ? ` · ${esc(th.theme)}` : ''}</h2>${th.note ? `<p>${esc(th.note)}</p>` : ''}</div></div><div class="days">${[0, 1, 2, 3, 4, 5, 6].map(i => { const d = addDays(monday(NOW), i), k = dayKey(d); const ss = sorted.filter(s => s.date === k); const runs = RUNS.filter(a => dayKey(a._d) === k); return `<div class="day${k === today ? ' today' : ''}${k < today ? ' past' : ''}"><span class="dn">${fmtDate(d, { weekday: 'short' }).replace('.', '')}</span><span class="dd">${d.getDate()}</span>${ss.map(s => `<span class="chip st-${sessionState(s)}"><i class="dot t-${sessionType(s)}"></i>${fr(s.minutes)} min</span>`).join('') || (runs.length ? `<span class="chip st-done">✓ ${fmtKm(sum(runs.map(a => a.distance_metres)))} km</span>` : '<span class="chip rest">repos</span>')}</div>`; }).join('')}</div>`;
   host.append(strip);
+  // --- mode hebdomadaire : bilan → proposition d'Hermes → application
+  if (PROGRAM.mode === 'hebdomadaire' || PROGRAM.cadre) host.append(coachCard());
   // --- séances de la semaine (ou la prochaine s'il n'y en a pas)
   const thisWeek = sorted.filter(s => weekKey(s) === thisKey); const nextOne = sorted.find(s => s.date > today && s.status === 'planned');
   const focus = thisWeek.length ? thisWeek : nextOne ? [nextOne] : [];
@@ -1123,6 +1201,7 @@ function renderProgramme() {
   const future = [...groups].filter(([k]) => k > thisKey), past = [...groups].filter(([k]) => k < thisKey);
   if (future.length) { host.append(el('div', { class: 'monthsep' }, 'La suite')); future.forEach(([k, ss]) => host.append(weekBlock(k, ss))); }
   if (past.length) { host.append(el('div', { class: 'monthsep' }, 'Semaines passées')); past.reverse().forEach(([k, ss]) => host.append(weekBlock(k, ss))); }
+  if (PROGRAM.cadre) host.append(cadreCard(PROGRAM.cadre));
   host.append(hermesCard(true));
   // --- outils manuels
   const tools = el('details', { class: 'card panel ptools' });

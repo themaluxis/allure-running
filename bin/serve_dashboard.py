@@ -10,19 +10,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
-import json, os, re, socket, threading
+import json, os, re, socket, subprocess, sys, threading
 
 # Les variables ALLURE_* ne servent qu'aux tests locaux ; en production les valeurs par défaut s'appliquent.
 ROOT = Path(os.environ.get('ALLURE_ROOT') or '/home/dietpi/.hermes/running')
-HOST = os.environ.get('ALLURE_HOST') or '192.168.1.112'
+HOST = os.environ.get('ALLURE_HOST') or '192.168.1.22'
 PORT = int(os.environ.get('ALLURE_PORT') or 8092)
-PROXY_IP = os.environ.get('ALLURE_PROXY_IP') or '192.168.1.198'
+PROXY_IP = os.environ.get('ALLURE_PROXY_IP') or '192.168.1.21'
 PUBLIC_HOST = os.environ.get('ALLURE_PUBLIC_HOST') or 'run.maxencecaboche.fr'
 PUBLIC_ORIGIN = os.environ.get('ALLURE_PUBLIC_ORIGIN') or f'https://{PUBLIC_HOST}'
 UPDATE_SOCKET = os.environ.get('ALLURE_UPDATE_SOCKET') or '/run/running-dashboard-update.sock'
 UPDATE_LOCK = threading.Lock()
 # Réglages saisis dans le dashboard : un fichier JSON par clé, seul endroit où ce serveur écrit.
-USER_KEYS = ('profil', 'programme', 'annotations')
+# `demande` = bilan de la semaine envoyé à Hermes ; `proposition` (semaine suivante écrite par Hermes) est en lecture seule.
+USER_KEYS = ('profil', 'programme', 'annotations', 'demande')
+READ_KEYS = USER_KEYS + ('proposition',)
 USER_MAX_BYTES = 256 * 1024
 USER_LOCK = threading.Lock()
 COOKIE = 'allure_profil'
@@ -46,7 +48,7 @@ def load_profiles():
 
 def read_user(root):
     out = {}
-    for k in USER_KEYS:
+    for k in READ_KEYS:
         try:
             v = json.loads((root / 'state' / 'user' / f'{k}.json').read_text(encoding='utf-8'))
             out[k] = v if isinstance(v, dict) else None
@@ -167,8 +169,44 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         self._json(200, {'ok': True})
 
+    def _accept_proposal(self, root):
+        # POST /api/programme/accepter?p=<profil> {"id": "..."} : intègre la semaine proposée par Hermes au programme.
+        try:
+            length = int(self.headers.get('Content-Length', ''))
+        except ValueError:
+            length = -1
+        if not 0 < length <= 1024 or self.headers.get('Transfer-Encoding'):
+            self._json(400, {'ok': False, 'error': 'Corps de requête inattendu.'})
+            return
+        try:
+            pid_ = json.loads(self.rfile.read(length).decode('utf-8')).get('id')
+        except (ValueError, UnicodeDecodeError, AttributeError):
+            pid_ = None
+        if not isinstance(pid_, str) or not re.fullmatch(r'p-[0-9-]{1,40}', pid_):
+            self._json(400, {'ok': False, 'error': 'Identifiant de proposition invalide.'})
+            return
+        env = {'PATH': '/usr/bin:/bin', 'HOME': os.environ.get('HOME', '/tmp'), 'STATE_DIR': str(root / 'state'),
+               'ACTIVITIES_DIR': str(root / 'data' / 'activities'), 'ATHLETE_FILE': str(root / 'athlete.json'),
+               'HEALTH_DIR': str(root / 'data' / 'health'), 'WEATHER_DIR': str(root / 'data' / 'weather')}
+        try:
+            with USER_LOCK:
+                r = subprocess.run([sys.executable, str(ROOT / 'bin' / 'programme.py'), 'accept', pid_], env=env,
+                                   capture_output=True, text=True, timeout=60)
+            res = json.loads(r.stdout or '{}')
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            self._json(500, {'ok': False, 'error': 'Application impossible sur le serveur.'})
+            return
+        if not res.get('ok'):
+            self._json(409, {'ok': False, 'error': ' ; '.join(res.get('erreurs') or ['Proposition refusée.'])})
+            return
+        self._json(200, {'ok': True, 'avertissements': res.get('avertissements') or []})
+
     def do_POST(self):
         path, pid, root, _ = self._route()
+        if path == '/api/programme/accepter':
+            if self._proxy_only() and self._same_origin():
+                self._accept_proposal(root)
+            return
         if path != '/api/update':
             self.send_error(404)
             return

@@ -8,10 +8,10 @@ Verbes :
   today  Sync, parse, puis JSON des activités de course depuis minuit local.
   dashboard Sync, parse et régénère dashboard.html avec les activités parsées.
   Serveur web : service systemd running-dashboard.service, port LAN 8092.
-  URL : https://run.maxencecaboche.fr (authentification gérée par le reverse proxy).
-  Backend : port 8092, accès autorisé uniquement depuis le proxy 192.168.1.198.
-  Le bouton de mise à jour est limité à l'origine HTTPS publique et utilise une socket Unix dédiée.
-  Attention : le backend HTTP ne doit pas être exposé directement au-delà du proxy.
+  URL : https://run.maxencecaboche.fr (authentification gérée par le reverse proxy HTTPS).
+  Backend : 192.168.1.22:8092 ; les connexions directes sont refusées, seul le proxy 192.168.1.21 est autorisé.
+  Le bouton de mise à jour valide l'origine HTTPS publique et utilise une socket Unix dédiée.
+  Attention : ne pas exposer le backend HTTP directement à des réseaux non fiables.
   week   Sync, parse, puis JSON des activités de course depuis lundi local.
   month  Sync, parse, puis JSON des activités de course depuis le 1er du mois.
   last   Affiche la dernière activité classée course.
