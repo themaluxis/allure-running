@@ -157,6 +157,7 @@ function computePR() {
 
 // ============================================================================ état & navigation
 let PROGRAM = loadProgram();
+let selectedProgramWeek = null;
 function loadProgram() { const p = U.programme; return p && (p.version === 1 || p.version === 2) && Array.isArray(p.sessions) ? p : null; }
 function saveProgram(p) { U.programme = p; PROGRAM = loadProgram(); pushUser('programme'); return true; }
 const state = { period: 28, type: 'run', sort: 'date', search: '', view: 'accueil', runId: null };
@@ -422,7 +423,7 @@ function renderHome() {
 const P_TYPES = { ...SEANCES, renfo: 'Renforcement', marche: 'Marche active' };
 const sessionType = s => P_TYPES[s.type] ? s.type : /longue/i.test(s.title || '') ? 'longue' : 'facile';
 const sessionState = s => s.status === 'done' ? 'done' : s.status === 'skipped' ? 'skipped' : s.date === dayKey(NOW) ? 'today' : s.date < dayKey(NOW) ? 'missed' : 'upcoming';
-const STATE_LABEL = { done: 'Faite', skipped: 'Passée', today: 'Aujourd’hui', missed: 'Non faite', upcoming: 'À venir' };
+const STATE_LABEL = { done: 'Réalisée', skipped: 'Passée volontairement', today: 'Prévue aujourd’hui', missed: 'Manquée', upcoming: 'À venir' };
 function sessionTarget(s) {
   const c = s.cible || {}; const bits = [];
   if (c.zone) bits.push(esc(c.zone));
@@ -718,7 +719,7 @@ function renderHealth() {
     sp ? ['SpO₂', `${fr(sp.v.spo2_pct)} %`, `le ${fmtDate(localDay(sp.k), { day: 'numeric', month: 'short' })}`] : null,
     w ? ['Poids', `${fr(w.v.poids_kg, 1)} kg`, `le ${fmtDate(localDay(w.k), { day: 'numeric', month: 'short' })}`] : null,
   ].filter(Boolean);
-  $('healthSummary').innerHTML = `<div class="pred">${cells.map(([l, v, sub]) => `<div><label>${l}</label><b>${v}</b><small>${esc(sub)}</small></div>`).join('')}</div><p class="program-muted">Mesures de ta montre exportées par Health Sync. La FC nocturne est la moyenne pendant le sommeil ; une nuit est rattachée au jour du réveil.</p>`;
+  $('healthSummary').innerHTML = `<div class="pred">${cells.map(([l, v, sub]) => `<div><label>${l}</label><b>${v}</b><small>${esc(sub)}</small></div>`).join('')}</div><p class="program-muted">Sommeil synchronisé via Garmin MCP ; la FC nocturne et les autres mesures de santé peuvent provenir des exports Health Sync. La FC nocturne est une moyenne pendant le sommeil ; une nuit est rattachée au jour du réveil.</p>`;
 }
 function trendSeries(pts) {
   if (pts.length < 4) return null; const n = pts.length; const mx = mean(pts.map(p => p.x)), my = mean(pts.map(p => p.y));
@@ -1172,35 +1173,109 @@ function cadreCard(c) {
     ${sec('Bilan hebdomadaire', `${list(c.bilan?.collecte)}${c.bilan?.decision ? `<p>${esc(c.bilan.decision)}</p>` : ''}`)}`;
   return d;
 }
+function renderGarminPushCard(host, sessions, today) {
+  const eligible = sessions.filter(s => (s.status || 'planned') === 'planned' && validDayKey(s.date) && s.date >= today);
+  const card = el('section', { class: 'card panel garmin-push-card', 'aria-label': 'Envoi du programme vers Garmin' });
+  card.innerHTML = `<div><div class="eyebrow">Compte Garmin · ${esc(PROFILE.nom || PROFILE.id || 'profil courant')}</div><h2>Envoyer sur la montre</h2><p>Programme les séances ALLURE enregistrées, prévues aujourd’hui ou plus tard. Les séances passées, réalisées ou manquées ne sont pas envoyées. La montre les recevra après synchronisation Garmin Connect.</p><p class="garmin-push-status" aria-live="polite">${eligible.length ? `${eligible.length} séance${eligible.length === 1 ? '' : 's'} prête${eligible.length === 1 ? '' : 's'} à envoyer.` : 'Aucune séance à venir à envoyer.'}</p></div><button class="btn primary" type="button" data-garmin-push${!SERVER || !eligible.length ? ' disabled' : ''}>Envoyer sur la montre</button>`;
+  host.append(card);
+  const button = card.querySelector('[data-garmin-push]'), status = card.querySelector('.garmin-push-status');
+  const showJob = job => {
+    if (!job || job.state === 'idle') return;
+    if (job.state === 'running') { button.disabled = true; button.textContent = 'Envoi en cours…'; status.textContent = 'Envoi en cours via le MCP du profil sélectionné…'; return; }
+    button.disabled = !eligible.length || !SERVER; button.textContent = 'Envoyer sur la montre';
+    const r = job.result || {};
+    if (job.state === 'ok') status.textContent = `${r.sent || 0} séance${r.sent === 1 ? '' : 's'} envoyée${r.sent === 1 ? '' : 's'} · ${r.already || 0} déjà programmée${r.already === 1 ? '' : 's'}${r.blocked ? ` · ${r.blocked} à vérifier` : ''}${r.failed ? ` · ${r.failed} échec(s)` : ''}.`;
+    else status.textContent = `${r.sent ? `${r.sent} séance(s) envoyée(s), puis ` : ''}Échec de l’envoi Garmin${r.blocked ? ` · ${r.blocked} séance(s) à vérifier` : ''}. ${job.error || 'Consulte le compte Garmin et réessaie.'}`;
+  };
+  const getStatus = async () => {
+    const response = await fetch(`/api/programme/garmin-push/status${PQ}`, { credentials: 'same-origin', cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || 'État Garmin indisponible.');
+    return data.job;
+  };
+  const follow = async () => {
+    const started = Date.now();
+    while (Date.now() - started < 5 * 60 * 1000) {
+      const job = await getStatus(); showJob(job);
+      if (job.state !== 'running') return;
+      await new Promise(resolve => setTimeout(resolve, 1800));
+    }
+    button.disabled = !eligible.length; button.textContent = 'Vérifier l’envoi';
+    status.textContent = 'L’envoi prend plus longtemps que prévu ; vérifie son état avant de relancer.';
+  };
+  button.addEventListener('click', async () => {
+    if (!confirm(`Envoyer ${eligible.length} séance${eligible.length === 1 ? '' : 's'} future(s) sur le compte Garmin de ${PROFILE.nom || PROFILE.id} ?`)) return;
+    button.disabled = true; button.textContent = 'Démarrage…'; status.textContent = 'Démarrage du worker Garmin…';
+    try {
+      const response = await fetch(`/api/programme/garmin-push${PQ}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || `Lancement impossible (HTTP ${response.status}).`);
+      await follow();
+    } catch (error) {
+      button.disabled = !eligible.length; button.textContent = 'Envoyer sur la montre';
+      status.textContent = error.message || 'Impossible de contacter le worker Garmin.';
+    }
+  });
+  if (SERVER) getStatus().then(job => { showJob(job); if (job.state === 'running') follow().catch(error => { status.textContent = error.message; }); }).catch(() => {});
+}
 function renderProgramme() {
   const host = $('programmePanel'); host.innerHTML = '';
   if (!PROGRAM) { host.append(hermesCard(false), quickStartCard()); return; }
   const today = dayKey(NOW); const sorted = PROGRAM.sessions.slice().sort((a, b) => a.date.localeCompare(b.date));
-  if (!sorted.length) { host.append(hermesCard(false), quickStartCard()); return; }
-  const start = localDay(PROGRAM.startDate || sorted[0].date), end = localDay(sorted[sorted.length - 1].date);
+  if (!sorted.length && !(PROGRAM.semaines || []).length) { host.append(hermesCard(false), quickStartCard()); return; }
+  const weekStarts = (PROGRAM.semaines || []).map(w => w.debut).filter(validDayKey).concat(sorted.map(s => s.date).filter(validDayKey)).sort();
+  const start = localDay(PROGRAM.startDate || sorted[0]?.date || weekStarts[0] || today), end = localDay(sorted[sorted.length - 1]?.date || weekStarts[weekStarts.length - 1] || dayKey(NOW));
   const totalWeeks = Math.max(1, Math.round((monday(end) - monday(start)) / (7 * DAY)) + 1), curWeek = clamp(Math.round((monday(NOW) - monday(start)) / (7 * DAY)) + 1, 1, totalWeeks);
   const done = sorted.filter(s => s.status === 'done').length; const due = sorted.filter(s => s.date <= today && s.status !== 'skipped'), doneDue = due.filter(s => s.status === 'done').length;
-  const weekKey = s => dayKey(monday(localDay(s.date))); const thisKey = dayKey(monday(NOW));
+  const weekKey = s => dayKey(monday(localDay(s.date)));
   const theme = k => (PROGRAM.semaines || []).find(w => w.debut === k) || {};
   // --- en-tête
-  host.append(el('div', { class: 'card panel program-summary', html: `<div class="program-summary-top"><div><div class="eyebrow">${PROGRAM.auteur === 'hermes' ? 'Conçu avec Hermes' : 'Programme'} · semaine ${curWeek}${PROGRAM.mode === 'hebdomadaire' ? ' · une semaine à la fois' : ` sur ${totalWeeks}`}</div><h2>${esc(PROGRAM.titre || 'Mon programme')}</h2>${PROGRAM.objectif ? `<p>${esc(PROGRAM.objectif)}</p>` : ''}</div><div class="program-count"><b>${due.length ? Math.round(doneDue / due.length * 100) + ' %' : '—'}</b><span>des séances prévues<br>jusqu’ici sont faites</span></div></div><div class="program-progress"><i style="width:${Math.round(done / sorted.length * 100)}%"></i></div><div class="program-muted">${done} séance${done > 1 ? 's' : ''} faite${done > 1 ? 's' : ''} sur ${sorted.length} · du ${fmtDate(start, { day: 'numeric', month: 'long' })} au ${fmtDate(end, { day: 'numeric', month: 'long', year: 'numeric' })}${PROGRAM.maj ? ` · mis à jour le ${fmtDate(PROGRAM.maj, { day: 'numeric', month: 'short' })}` : ''}</div>${PROGRAM.resume ? `<details class="presume"><summary>La logique du plan</summary><p>${esc(PROGRAM.resume)}</p></details>` : ''}` }));
-  // --- la semaine en un coup d'œil
-  const strip = el('div', { class: 'card panel weekstrip' });
-  const th = theme(thisKey);
-  strip.innerHTML = `<div class="panelhead"><div><h2>Cette semaine${th.theme ? ` · ${esc(th.theme)}` : ''}</h2>${th.note ? `<p>${esc(th.note)}</p>` : ''}</div></div><div class="days">${[0, 1, 2, 3, 4, 5, 6].map(i => { const d = addDays(monday(NOW), i), k = dayKey(d); const ss = sorted.filter(s => s.date === k); const runs = RUNS.filter(a => dayKey(a._d) === k); return `<div class="day${k === today ? ' today' : ''}${k < today ? ' past' : ''}"><span class="dn">${fmtDate(d, { weekday: 'short' }).replace('.', '')}</span><span class="dd">${d.getDate()}</span>${ss.map(s => `<span class="chip st-${sessionState(s)}"><i class="dot t-${sessionType(s)}"></i>${fr(s.minutes)} min</span>`).join('') || (runs.length ? `<span class="chip st-done">✓ ${fmtKm(sum(runs.map(a => a.distance_metres)))} km</span>` : '<span class="chip rest">repos</span>')}</div>`; }).join('')}</div>`;
+  host.append(el('div', { class: 'card panel program-summary', html: `<div class="program-summary-top"><div><div class="eyebrow">${PROGRAM.auteur === 'hermes' ? 'Conçu avec Hermes' : 'Programme'} · semaine ${curWeek}${PROGRAM.mode === 'hebdomadaire' ? ' · une semaine à la fois' : ` sur ${totalWeeks}`}</div><h2>${esc(PROGRAM.titre || 'Mon programme')}</h2>${PROGRAM.objectif ? `<p>${esc(PROGRAM.objectif)}</p>` : ''}</div><div class="program-count"><b>${due.length ? Math.round(doneDue / due.length * 100) + ' %' : '—'}</b><span>des séances prévues<br>jusqu’ici sont faites</span></div></div><div class="program-progress"><i style="width:${sorted.length ? Math.round(done / sorted.length * 100) : 0}%"></i></div><div class="program-muted">${done} séance${done > 1 ? 's' : ''} faite${done > 1 ? 's' : ''} sur ${sorted.length} · du ${fmtDate(start, { day: 'numeric', month: 'long' })} au ${fmtDate(end, { day: 'numeric', month: 'long', year: 'numeric' })}${PROGRAM.maj ? ` · mis à jour le ${fmtDate(PROGRAM.maj, { day: 'numeric', month: 'short' })}` : ''}</div>${PROGRAM.resume ? `<details class="presume"><summary>La logique du plan</summary><p>${esc(PROGRAM.resume)}</p></details>` : ''}` }));
+  renderGarminPushCard(host, sorted, today);
+  // --- navigation hebdomadaire : uniquement les semaines réellement présentes,
+  // plus la semaine courante (qui peut rester vide en mode adaptatif).
+  const thisKey = dayKey(monday(NOW));
+  const knownWeeks = new Set([thisKey]);
+  for (const w of PROGRAM.semaines || []) if (validDayKey(w.debut)) knownWeeks.add(dayKey(monday(localDay(w.debut))));
+  for (const s of sorted) if (validDayKey(s.date)) knownWeeks.add(dayKey(monday(localDay(s.date))));
+  const weekKeys = [...knownWeeks].sort();
+  if (!weekKeys.includes(selectedProgramWeek)) selectedProgramWeek = thisKey;
+  const selectedIndex = weekKeys.indexOf(selectedProgramWeek);
+  const selectedStart = localDay(selectedProgramWeek), selectedEnd = addDays(selectedStart, 6);
+  const selectedSessions = sorted.filter(s => weekKey(s) === selectedProgramWeek);
+  const selectedTheme = theme(selectedProgramWeek);
+  const weekLabel = `Semaine du ${fmtDate(selectedStart, { day: 'numeric', month: 'long' })} au ${fmtDate(selectedEnd, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+  const weekDone = selectedSessions.filter(s => s.status === 'done').length;
+  const weekMissed = selectedSessions.filter(s => sessionState(s) === 'missed').length;
+  const weekUpcoming = selectedSessions.filter(s => ['today', 'upcoming'].includes(sessionState(s))).length;
+  const weekSkipped = selectedSessions.filter(s => s.status === 'skipped').length;
+  const strip = el('section', { class: 'card panel weekstrip', 'aria-label': 'Programme de la semaine' });
+  strip.innerHTML = `<div class="week-nav"><button class="btn" type="button" data-week-nav="prev" aria-label="Semaine précédente"${selectedIndex <= 0 ? ' disabled' : ''}>← <span>Précédente</span></button><div class="week-heading"><span class="eyebrow">${selectedProgramWeek === thisKey ? 'Semaine courante' : 'Programme enregistré'}</span><h2>${esc(weekLabel)}</h2>${selectedTheme.theme ? `<p>${esc(selectedTheme.theme)}</p>` : ''}</div><button class="btn" type="button" data-week-nav="next" aria-label="Semaine suivante"${selectedIndex >= weekKeys.length - 1 ? ' disabled' : ''}><span>Suivante</span> →</button></div>
+    ${selectedTheme.note ? `<p class="week-note">${esc(selectedTheme.note)}</p>` : ''}
+    <div class="week-status-summary" aria-label="Bilan de la semaine"><span class="status-done">${weekDone} réalisée${weekDone === 1 ? '' : 's'}</span><span class="status-missed">${weekMissed} manquée${weekMissed === 1 ? '' : 's'}</span><span class="status-upcoming">${weekUpcoming} prévue${weekUpcoming === 1 ? '' : 's'} / à venir</span>${weekSkipped ? `<span class="status-skipped">${weekSkipped} passée${weekSkipped === 1 ? '' : 's'} volontairement</span>` : ''}</div>
+    ${PROGRAM.mode === 'hebdomadaire' && !selectedSessions.length ? '<p class="week-empty">Aucune séance enregistrée pour cette semaine. Aucune semaine future n’est générée automatiquement.</p>' : ''}`;
+  const daysGrid = el('div', { class: 'week-days' });
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(selectedStart, i), k = dayKey(d), sessions = selectedSessions.filter(s => s.date === k);
+    const runs = RUNS.filter(a => dayKey(a._d) === k);
+    const linked = new Set(sessions.map(s => s.activityId).filter(Boolean));
+    const extraRuns = runs.filter(a => !linked.has(a.id));
+    const day = el('section', { class: `week-day${k === dayKey(NOW) ? ' is-today' : ''}`, 'aria-label': fmtDate(d, { weekday: 'long', day: 'numeric', month: 'long' }) });
+    const header = el('header'); header.append(el('span', {}, cap(fmtDate(d, { weekday: 'long' }))), el('b', {}, String(d.getDate()))); day.append(header);
+    const content = el('div', { class: 'week-day-content' });
+    for (const s of sessions) { const card = sessionCard(s); card.classList.add('week-day-session'); content.append(card); }
+    for (const a of extraRuns) content.append(el('a', { class: 'week-entry-run week-extra-run', href: `#sortie/${encodeURIComponent(a.id)}` }, `Sortie réalisée hors séance · ${fmtKm(a.distance_metres)} km · ${fmtDur(a.duree_secondes)}`));
+    if (!sessions.length && !extraRuns.length) content.append(el('p', { class: 'week-rest' }, 'Repos · aucune séance prévue'));
+    day.append(content); daysGrid.append(day);
+  }
+  strip.append(daysGrid);
   host.append(strip);
+  strip.querySelectorAll('[data-week-nav]').forEach(button => button.addEventListener('click', () => {
+    const nextIndex = selectedIndex + (button.dataset.weekNav === 'next' ? 1 : -1);
+    if (nextIndex >= 0 && nextIndex < weekKeys.length) { selectedProgramWeek = weekKeys[nextIndex]; renderProgramme(); }
+  }));
   // --- mode hebdomadaire : bilan → proposition d'Hermes → application
   if (PROGRAM.mode === 'hebdomadaire' || PROGRAM.cadre) host.append(coachCard());
-  // --- séances de la semaine (ou la prochaine s'il n'y en a pas)
-  const thisWeek = sorted.filter(s => weekKey(s) === thisKey); const nextOne = sorted.find(s => s.date > today && s.status === 'planned');
-  const focus = thisWeek.length ? thisWeek : nextOne ? [nextOne] : [];
-  if (focus.length) { const box = el('div', { class: 'card panel psessions' }); box.append(el('div', { class: 'panelhead', html: `<div><h2>${thisWeek.length ? 'Tes séances de la semaine' : 'Ta prochaine séance'}</h2><p>La cible indique l’intensité à tenir ; en cas de douleur, on arrête.</p></div>` })); focus.forEach(s => box.append(sessionCard(s))); host.append(box); }
-  // --- suite et passé
-  const groups = new Map(); for (const s of sorted) { const k = weekKey(s); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); }
-  const weekBlock = (k, sessions) => { const wd = localDay(k), n = Math.round((monday(wd) - monday(start)) / (7 * DAY)) + 1, t = theme(k); const d = el('details', { class: 'card panel program-week' }); d.innerHTML = `<summary><span><b>Semaine ${n}${t.theme ? ` · ${esc(t.theme)}` : ''}</b><small>${esc(fmtDate(wd, { day: 'numeric', month: 'short' }))} – ${esc(fmtDate(addDays(wd, 6), { day: 'numeric', month: 'short' }))}</small></span><span class="program-week-count">${sessions.length} séance${sessions.length > 1 ? 's' : ''} · ${fmtHM(sum(sessions.map(s => s.minutes)) * 60)}${k < thisKey ? ` · ${sessions.filter(s => s.status === 'done').length} faite(s)` : ''}</span></summary>${t.note ? `<p class="program-muted">${esc(t.note)}</p>` : ''}`; sessions.forEach(s => d.append(sessionCard(s))); return d; };
-  const future = [...groups].filter(([k]) => k > thisKey), past = [...groups].filter(([k]) => k < thisKey);
-  if (future.length) { host.append(el('div', { class: 'monthsep' }, 'La suite')); future.forEach(([k, ss]) => host.append(weekBlock(k, ss))); }
-  if (past.length) { host.append(el('div', { class: 'monthsep' }, 'Semaines passées')); past.reverse().forEach(([k, ss]) => host.append(weekBlock(k, ss))); }
   if (PROGRAM.cadre) host.append(cadreCard(PROGRAM.cadre));
   host.append(hermesCard(true));
   // --- outils manuels

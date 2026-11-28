@@ -35,7 +35,12 @@ sync_files() { if [ "$IMPORT_ONLY" = 1 ]; then return 0; fi; "$ROOT/bin/sync.sh"
 # Analyse complète des fichiers déjà reçus : activités, santé, météo (la météo n'est jamais bloquante).
 analyse() {
   "$PY" "$ROOT/bin/parse.py" || true
-  "$PY" "$ROOT/bin/health.py" || true
+  if [ "$GARMIN_UPDATE" = 1 ]; then
+    # A Garmin-triggered refresh must not claim success with stale sleep data.
+    "$PY" "$ROOT/bin/health.py"
+  else
+    "$PY" "$ROOT/bin/health.py" || true
+  fi
   "$PY" "$ROOT/bin/weather.py" || true
 }
 

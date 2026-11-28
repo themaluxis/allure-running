@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from typing import Any
 import json, os, re, socket, subprocess, sys, threading, time
 
 # Les variables ALLURE_* ne servent qu'aux tests locaux ; en production les valeurs par défaut s'appliquent.
@@ -23,6 +24,9 @@ UPDATE_SOCKET = os.environ.get('ALLURE_UPDATE_SOCKET') or '/run/running-dashboar
 UPDATE_LOCK = threading.Lock()       # tenu par le thread de mise à jour pendant toute sa durée
 UPDATE_JOB_LOCK = threading.Lock()   # protège UPDATE_JOB
 UPDATE_JOB = {'state': 'idle'}       # dernière mise à jour : state = idle | running | ok | error
+PROGRAM_PUSH_JOB_LOCK = threading.Lock()
+PROGRAM_PUSH_JOB: dict[str, Any] = {'state': 'idle'}
+PROGRAM_PUSH_SOCKET = os.environ.get('ALLURE_GARMIN_SOCKET') or '/run/running-garmin-sync.sock'
 # Réglages saisis dans le dashboard : un fichier JSON par clé, seul endroit où ce serveur écrit.
 # `demande` = bilan de la semaine envoyé à Hermes ; `proposition` (semaine suivante écrite par Hermes) est en lecture seule.
 USER_KEYS = ('profil', 'programme', 'annotations', 'demande')
@@ -81,6 +85,54 @@ def run_update(pid, root):
             UPDATE_JOB.update({'state': 'error' if error else 'ok', 'finished_at': time.time(), 'error': error})
         UPDATE_LOCK.release()
     print(f'update {pid}: {"KO " + error if error else "OK"}', flush=True)
+
+
+def program_push_job(pid):
+    with PROGRAM_PUSH_JOB_LOCK:
+        job = dict(PROGRAM_PUSH_JOB)
+    if job.get('profile') not in (None, pid):
+        return {'state': 'running' if job.get('state') == 'running' else 'idle', 'autre_profil': True}
+    return job
+
+
+def run_program_push(pid):
+    """Push the server-stored programme through the profile-isolated Garmin MCP worker."""
+    error = None
+    result = None
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as trigger:
+            trigger.settimeout(270)
+            trigger.connect(PROGRAM_PUSH_SOCKET)
+            trigger.sendall(f'{pid}\npush-program\n'.encode('ascii'))
+            trigger.shutdown(socket.SHUT_WR)
+            chunks = []
+            while chunk := trigger.recv(4096):
+                chunks.append(chunk)
+        text = b''.join(chunks).decode('utf-8', 'replace').strip()
+        try:
+            result = json.loads(text)
+        except ValueError:
+            result = None
+        if not isinstance(result, dict) or result.get('profile') != pid:
+            error = 'Réponse invalide du worker Garmin.'
+        elif result.get('ok') is not True:
+            error = 'L’envoi Garmin a échoué ou nécessite une vérification.'
+    except (OSError, TimeoutError) as exc:
+        error = f'Worker Garmin indisponible ou délai dépassé ({type(exc).__name__}).'
+    except Exception as exc:  # noqa: BLE001 - l'état de tâche ne doit jamais rester bloqué
+        error = f'Erreur du worker Garmin ({type(exc).__name__}).'
+    finally:
+        safe_result = None
+        if isinstance(result, dict):
+            allowed = ('profile', 'sent', 'already', 'blocked', 'failed', 'needs_review', 'message')
+            safe_result = {key: result[key] for key in allowed if key in result}
+        with PROGRAM_PUSH_JOB_LOCK:
+            PROGRAM_PUSH_JOB.update({
+                'state': 'error' if error else 'ok', 'finished_at': time.time(),
+                'error': error, 'result': safe_result,
+            })
+        UPDATE_LOCK.release()
+    print(f'garmin program push {pid}: {"KO" if error else "OK"}', flush=True)
 
 
 def read_user(root):
@@ -153,6 +205,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 if job.get('profil') not in (None, pid):
                     job = {'state': 'running' if job.get('state') == 'running' else 'idle', 'autre_profil': True}
                 self._json(200, {'ok': True, 'job': job})
+            return
+        if path == '/api/programme/garmin-push/status' and not head_only:
+            if self._proxy_only():
+                self._json(200, {'ok': True, 'job': program_push_job(pid)})
             return
         if path not in ('/', '/dashboard.html'):
             self.send_error(404)
@@ -250,6 +306,31 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if path == '/api/programme/accepter':
             if self._proxy_only() and self._same_origin():
                 self._accept_proposal(root)
+            return
+        if path == '/api/programme/garmin-push':
+            if not self._proxy_only() or not self._same_origin():
+                return
+            try:
+                length = int(self.headers.get('Content-Length', '0'))
+            except ValueError:
+                length = -1
+            if length != 0 or self.headers.get('Transfer-Encoding'):
+                self._json(400, {'ok': False, 'error': 'Corps de requête inattendu.'})
+                return
+            if not UPDATE_LOCK.acquire(blocking=False):
+                with PROGRAM_PUSH_JOB_LOCK:
+                    job = dict(PROGRAM_PUSH_JOB)
+                if job.get('state') == 'running' and job.get('profile') == pid:
+                    self._json(202, {'ok': True, 'job': job})
+                else:
+                    self._json(409, {'ok': False, 'error': 'Une mise à jour ou un envoi Garmin est déjà en cours.'})
+                return
+            with PROGRAM_PUSH_JOB_LOCK:
+                PROGRAM_PUSH_JOB.clear()
+                PROGRAM_PUSH_JOB.update({'state': 'running', 'profile': pid, 'started_at': time.time()})
+                job = dict(PROGRAM_PUSH_JOB)
+            threading.Thread(target=run_program_push, args=(pid,), daemon=True, name=f'garmin-push-{pid}').start()
+            self._json(202, {'ok': True, 'job': job})
             return
         if path != '/api/update':
             self.send_error(404)

@@ -66,7 +66,40 @@ const only = process.argv[2] || 'all';
       const plan = await page.evaluate(() => JSON.parse(localStorage.getItem('allure.program.v1') || 'null'));
       if (!plan || plan.sessions.length !== 22) problems.push(`${name}: le plan de 8 semaines ne contient pas 22 séances`);
       else {
+        await page.evaluate(() => {
+          const p = JSON.parse(localStorage.getItem('allure.program.v1'));
+          const d = new Date(); d.setDate(d.getDate() - 1);
+          p.sessions[0].date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          p.sessions[0].status = 'planned';
+          localStorage.setItem('allure.program.v1', JSON.stringify(p));
+        });
+        await page.reload({ waitUntil: 'networkidle2' }); await new Promise(r => setTimeout(r, 300));
+        const missed = await page.$eval('.week-day .psession .pstate', e => e.textContent);
+        const pastSession = await page.evaluate(() => JSON.parse(localStorage.getItem('allure.program.v1')).sessions[0]);
+        const expectedYesterday = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+        if (missed !== 'Manquée' || pastSession.status !== 'planned' || pastSession.date !== expectedYesterday) problems.push(`${name}: une séance passée n’est pas affichée manquée sans déplacement`);
+        const pushButton = await page.$('[data-garmin-push]');
+        if (!pushButton || await pushButton.evaluate(b => b.disabled)) problems.push(`${name}: le bouton d’envoi Garmin est absent ou indisponible malgré des séances futures`);
+        const pushText = await page.$eval('.garmin-push-card', e => e.textContent);
+        if (!/Envoyer sur la montre/.test(pushText) || !/séances.*prévu|prévues/i.test(pushText)) problems.push(`${name}: information de destination/portée Garmin absente`);
         await check(page, `${name}/programme`);
+        const weekBefore = await page.$eval('.week-heading h2', e => e.textContent);
+        const sessionsBeforeNav = await page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('allure.program.v1')).sessions.map(s => [s.id, s.date, s.status])));
+        const dayCount = await page.$$('.week-day');
+        if (dayCount.length !== 7) problems.push(`${name}: la vue hebdomadaire n’affiche pas 7 jours (${dayCount.length})`);
+        const nextWeek = await page.$('[data-week-nav="next"]');
+        if (!nextWeek || await nextWeek.evaluate(b => b.disabled)) problems.push(`${name}: navigation vers une semaine enregistrée indisponible`);
+        else {
+          await nextWeek.evaluate(b => b.click()); await new Promise(r => setTimeout(r, 200));
+          const nextTitle = await page.$eval('.week-heading h2', e => e.textContent);
+          if (nextTitle === weekBefore) problems.push(`${name}: la navigation n’a pas changé de semaine`);
+          await page.$eval('[data-week-nav="prev"]', b => b.click()); await new Promise(r => setTimeout(r, 200));
+          const backTitle = await page.$eval('.week-heading h2', e => e.textContent);
+          if (backTitle !== weekBefore) problems.push(`${name}: retour à la semaine initiale impossible (${backTitle})`);
+          await page.$eval('[data-week-nav="next"]', b => b.click()); await new Promise(r => setTimeout(r, 200));
+        }
+        const sessionsAfterNav = await page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('allure.program.v1')).sessions.map(s => [s.id, s.date, s.status])));
+        if (sessionsAfterNav !== sessionsBeforeNav) problems.push(`${name}: naviguer dans les semaines a modifié des séances enregistrées`);
         await clk(page, 'button[data-action="toggle"]'); await new Promise(r => setTimeout(r, 200));
         const completed = await page.evaluate(() => JSON.parse(localStorage.getItem('allure.program.v1')).sessions.some(s => s.status === 'done'));
         if (!completed) problems.push(`${name}: validation d’une séance non enregistrée`);

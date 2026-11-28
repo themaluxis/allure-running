@@ -15,6 +15,8 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+from garmin_sleep import normalize_summary
+
 ROOT = Path(__file__).resolve().parent.parent
 RAW = Path(os.environ.get('RAW_DIR') or ROOT / 'data/raw')
 OUT = Path(os.environ.get('HEALTH_DIR') or ROOT / 'data/health')
@@ -140,6 +142,28 @@ def main():
         if naps:
             days[d]['sieste_secondes'] = naps
 
+    # --- Sleep imported by ALLURE from Garmin MCP. Garmin wins for the sleep
+    # record on overlapping dates; other Health Sync measures remain untouched.
+    garmin_sleep_nights = 0
+    for path in sorted((RAW / 'garmin' / 'sleep').glob('*.json')):
+        try:
+            payload = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(payload, dict) or payload.get('status') != 'ok' or not isinstance(payload.get('summary'), dict):
+            continue
+        try:
+            normalized = normalize_summary(payload['summary'], str(payload.get('requested_date') or path.stem))
+        except (OverflowError, OSError, TypeError, ValueError):
+            continue
+        if normalized is None:
+            continue
+        d, night = normalized
+        day = days.setdefault(d, {})
+        day['sommeil'] = night
+        day['sommeil_source'] = 'garmin_mcp'
+        garmin_sleep_nights += 1
+
     # --- pas : somme par (fichier, origine) et par jour, on garde la source la plus complète
     seen = set(); steps = defaultdict(lambda: defaultdict(float))
     for t, cols, fname in data['steps']:
@@ -188,7 +212,7 @@ def main():
     days = {d: v for d, v in sorted(days.items()) if v}
     OUT.mkdir(parents=True, exist_ok=True)
     out = {'genere_le': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'jours': days,
-           'mesures': {k: len(v) for k, v in data.items()}}
+           'mesures': {**{k: len(v) for k, v in data.items()}, 'garmin_sleep_nights': garmin_sleep_nights}}
     tmp = OUT / 'daily.json.tmp'
     tmp.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     tmp.replace(OUT / 'daily.json')

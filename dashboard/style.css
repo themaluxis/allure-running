@@ -415,9 +415,42 @@ body[data-mode="detail"] .modehint{display:none}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:var(--muted);vertical-align:middle;flex-shrink:0}
 .dot.t-facile{background:var(--good)}.dot.t-longue{background:var(--s-pace)}.dot.t-fractionne{background:var(--bad)}.dot.t-tempo{background:var(--s-gap)}.dot.t-recup{background:var(--s-alt)}.dot.t-course{background:var(--accent)}.dot.t-renfo{background:var(--s-cad)}.dot.t-marche{background:var(--s-load)}
 .program-summary h2{font-size:22px}
+.garmin-push-card{display:flex;justify-content:space-between;align-items:center;gap:18px;margin:0 0 12px;border:1px solid var(--accent-soft)}
+.garmin-push-card>div{min-width:0}.garmin-push-card h2{font-size:18px;margin:2px 0}.garmin-push-card p{font-size:12.5px;line-height:1.5;color:var(--ink-2);margin:5px 0 0;max-width:78ch}.garmin-push-card .garmin-push-status{font-weight:700;color:var(--ink)}
+.garmin-push-card button{flex:0 0 auto}.garmin-push-card button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:600px){.garmin-push-card{align-items:stretch;flex-direction:column}.garmin-push-card button{width:100%}}
 .program-count b{font-size:28px;font-weight:850;letter-spacing:-.03em}
 .presume{margin-top:10px}.presume p{font-size:13px;color:var(--ink-2);line-height:1.6;margin:8px 0 0;max-width:80ch}
 .weekstrip{margin-bottom:12px}
+.week-nav{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;margin-bottom:14px}
+.week-nav .btn{white-space:nowrap}.week-nav .btn:disabled{opacity:.42;cursor:not-allowed}
+.week-heading{text-align:center;min-width:0}.week-heading h2{font-size:19px;margin:2px 0}.week-heading p{font-size:13px;color:var(--ink-2);margin:2px 0 0}
+.week-status-summary{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;font-size:11.5px;font-weight:750}
+.week-status-summary span,.week-entry-state{padding:4px 9px;border-radius:999px;background:var(--surface-3);white-space:nowrap}
+.week-status-summary .status-done,.week-entry.status-done .week-entry-state{background:color-mix(in srgb,var(--good) 18%,var(--surface-3));color:var(--good)}
+.week-status-summary .status-missed,.week-entry.status-missed .week-entry-state{background:color-mix(in srgb,var(--warn) 18%,var(--surface-3));color:var(--warn)}
+.week-status-summary .status-upcoming,.week-entry.status-today .week-entry-state,.week-entry.status-upcoming .week-entry-state{background:var(--accent-soft);color:var(--accent-ink)}
+.week-status-summary .status-skipped,.week-entry.status-skipped .week-entry-state{color:var(--muted)}
+.week-note,.week-empty{font-size:13px;line-height:1.55;color:var(--ink-2);margin:10px 0;padding:10px 12px;border-radius:var(--radius-s);background:var(--surface-2)}
+.week-days{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.week-day{min-width:0;border:1px solid var(--line);border-radius:var(--radius-s);overflow:hidden;background:var(--surface)}
+.week-day.is-today{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft)}
+.week-day>header{display:flex;justify-content:space-between;align-items:center;padding:9px 11px;background:var(--surface-2);font-size:12px;font-weight:800;text-transform:capitalize}
+.week-day>header b{font-size:18px;line-height:1}
+.week-day-content{padding:0 11px 10px}.week-rest{font-size:12px;color:var(--muted);margin:10px 0 0}
+.week-entry{padding:11px 0 9px;border-top:1px solid var(--line)}.week-entry:first-child{border-top:0}
+.week-entry-head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.week-entry-head>div{min-width:0}
+.week-entry-type{display:block;font-size:10.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.week-entry-type .dot{width:8px;height:8px;margin-right:5px}
+.week-entry h3{font-size:14px;line-height:1.3;margin:4px 0 2px;overflow-wrap:anywhere}
+.week-entry-meta{font-size:11.5px;color:var(--muted)}.week-entry-state{font-size:10px;font-weight:750;flex-shrink:0}
+.week-entry-target{font-size:12px;line-height:1.45;margin:8px 0 0;padding:8px;border-radius:6px;background:var(--surface-2);color:var(--ink-2)}
+.week-entry-steps{font-size:11.5px;line-height:1.5;color:var(--ink-2);padding-left:18px;margin:8px 0 0}
+.week-entry-note,.week-entry-why{font-size:11.5px;line-height:1.45;color:var(--ink-2);margin:7px 0 0;overflow-wrap:anywhere}
+.week-entry-why{color:var(--muted)}.week-entry-run{display:block;font-size:11.5px;font-weight:700;color:var(--good);margin-top:8px;overflow-wrap:anywhere}
+.week-extra-run{padding:9px;border-radius:6px;background:var(--surface-2)}
+@media(max-width:900px){.week-days{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.week-nav{gap:5px}.week-nav .btn{padding:7px 8px;font-size:11px}.week-heading h2{font-size:15px}.week-heading .eyebrow{font-size:9px}.week-days{grid-template-columns:1fr}.week-entry h3{font-size:15px}.week-entry-target,.week-entry-note,.week-entry-why{font-size:12.5px}}
 .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .day{display:grid;gap:4px;justify-items:center;align-content:start;padding:10px 4px;border-radius:var(--radius-s);background:var(--surface-2);min-height:92px;border:1px solid transparent}
 .day.today{border-color:var(--accent);background:var(--accent-soft)}
@@ -443,6 +476,7 @@ body[data-mode="detail"] .modehint{display:none}
 .st-missed .pstate{background:color-mix(in srgb,var(--warn) 18%,var(--surface-3));color:var(--warn)}
 .st-skipped{opacity:.7}
 .st-done .psteps,.st-done .pwhy,.st-done .pnote,.st-done .ptarget,.st-skipped .psteps,.st-skipped .pwhy,.st-skipped .pnote,.st-skipped .ptarget,.st-missed .psteps,.st-missed .pwhy{display:none}
+.week-day .psession.st-done .psteps,.week-day .psession.st-done .pwhy,.week-day .psession.st-done .pnote,.week-day .psession.st-done .ptarget,.week-day .psession.st-skipped .psteps,.week-day .psession.st-skipped .pwhy,.week-day .psession.st-skipped .pnote,.week-day .psession.st-skipped .ptarget,.week-day .psession.st-missed .psteps,.week-day .psession.st-missed .pwhy{display:block}
 .ptarget{margin:10px 0 0;padding:9px 12px;border-radius:var(--radius-s);background:var(--surface-2);font-size:13.5px;font-weight:650;line-height:1.45}
 .nextcard .ptarget{background:var(--surface-3);display:inline-block;margin-top:6px}
 .psteps{margin:10px 0 0;padding-left:20px;font-size:13px;line-height:1.7;color:var(--ink-2)}
