@@ -34,6 +34,9 @@ READ_KEYS = USER_KEYS + ('proposition',)
 USER_MAX_BYTES = 256 * 1024
 USER_LOCK = threading.Lock()
 COOKIE = 'allure_profil'
+# Fichiers d'installation sur l'écran d'accueil du téléphone (PWA), communs à tous les profils.
+STATIC_FILES = {'/manifest.webmanifest': ('manifest.webmanifest', 'application/manifest+json'), '/icon-192.png': ('icon-192.png', 'image/png'),
+                '/icon-512.png': ('icon-512.png', 'image/png'), '/apple-touch-icon.png': ('apple-touch-icon.png', 'image/png')}
 
 
 def load_profiles():
@@ -209,6 +212,22 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if path == '/api/programme/garmin-push/status' and not head_only:
             if self._proxy_only():
                 self._json(200, {'ok': True, 'job': program_push_job(pid)})
+            return
+        if path in STATIC_FILES:
+            if not self._proxy_only():
+                return
+            name, ctype = STATIC_FILES[path]
+            try:
+                body = (ROOT / 'dashboard' / 'pwa' / name).read_bytes()
+            except OSError:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            if not head_only:
+                self.wfile.write(body)
             return
         if path not in ('/', '/dashboard.html'):
             self.send_error(404)

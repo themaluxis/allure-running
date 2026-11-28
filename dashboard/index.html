@@ -4,9 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#0d100e">
-<title>Allure — carnet running</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2718%27 fill=%27%23c8f55a%27/%3E%3Ctext x=%2732%27 y=%2745%27 font-family=%27system-ui,sans-serif%27 font-size=%2738%27 font-weight=%27900%27 text-anchor=%27middle%27 fill=%27%23111613%27%3EA%3C/text%3E%3C/svg%3E">
+<meta name="theme-color" content="#0b0b0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Allure">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Allure</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2716%27 fill=%27%236d5efc%27/%3E%3Cpath d=%27M18 46 30 16h4l12 30h-6l-3-8H27l-3 8z%27 fill=%27%23fff%27/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
 /*__STYLE__*/
@@ -14,76 +22,104 @@
 </head>
 <body>
 <script>const DB=__RUNNING_DATA__;</script>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-today" viewBox="0 0 24 24"><path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/><circle cx="12" cy="12" r="4"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M8 14l2.5 2.5L16 12"/></symbol>
+  <symbol id="i-journal" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 20h18M6 16v-4M11 16V8M16 16v-6M20 16V5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M4 3v5h5M20 21v-5h-5"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+</svg>
 <div class="app">
-<header class="topbar">
-  <a class="brand" href="#accueil"><span class="mark">A</span><span class="word">ALLURE<small>carnet running</small></span></a>
-  <nav class="tabs" id="tabs" aria-label="Navigation">
-    <a href="#accueil" data-view="accueil">Aujourd'hui</a>
-    <a href="#programme" data-view="programme">Programme</a>
-    <a href="#sorties" data-view="sorties">Sorties</a>
-    <a href="#progression" data-view="progression">Progrès</a>
-    <a href="#reglages" data-view="reglages">Réglages</a>
+<aside class="side" aria-label="Navigation principale">
+  <a class="brand" href="#accueil" aria-label="Allure, accueil"><span class="mark"><svg viewBox="0 0 64 64"><path d="M18 46 30 16h4l12 30h-6l-3-8H27l-3 8z" fill="currentColor"/></svg></span><span class="word">Allure</span></a>
+  <select class="profsel" id="profileSel" aria-label="Profil affiché" title="Changer de profil" hidden></select>
+  <nav class="nav" id="tabs">
+    <a href="#accueil" data-view="accueil"><svg><use href="#i-today"/></svg><span>Aujourd'hui</span></a>
+    <a href="#programme" data-view="programme"><svg><use href="#i-plan"/></svg><span>Plan</span></a>
+    <a href="#sorties" data-view="sorties"><svg><use href="#i-journal"/></svg><span>Journal</span></a>
+    <a href="#progression" data-view="progression"><svg><use href="#i-chart"/></svg><span>Analyse</span></a>
+    <a href="#reglages" data-view="reglages"><svg><use href="#i-gear"/></svg><span>Réglages</span></a>
   </nav>
-  <div class="actions">
-    <select class="profsel" id="profileSel" aria-label="Profil affiché" title="Changer de profil" hidden></select>
-    <span class="status" id="syncStatus" title="État de la synchronisation"><i></i><span>—</span></span>
-    <button class="btn modebtn" id="modeBtn" type="button">Affichage : simple</button>
-    <button class="iconbtn" id="themeBtn" type="button" title="Changer de thème" aria-label="Changer de thème">◐</button>
-    <button class="btn primary" id="updateBtn" type="button">↻ Mettre à jour</button>
+  <div class="sidefoot">
+    <button class="toggle" id="modeBtn" type="button" role="switch" aria-checked="false"><svg><use href="#i-layers"/></svg><span>Indicateurs avancés</span><i></i></button>
+    <button class="ghostbtn" id="themeBtn" type="button" aria-label="Changer de thème"><svg><use href="#i-auto"/></svg><span>Thème auto</span></button>
+    <div class="syncbox">
+      <span class="status" id="syncStatus" title="État de la synchronisation"><i></i><span>—</span></span>
+      <button class="btn primary block" id="updateBtn" type="button"><svg><use href="#i-sync"/></svg><span>Mettre à jour</span></button>
+    </div>
+  </div>
+</aside>
+
+<header class="mbar">
+  <a class="brand" href="#accueil" aria-label="Allure, accueil"><span class="mark"><svg viewBox="0 0 64 64"><path d="M18 46 30 16h4l12 30h-6l-3-8H27l-3 8z" fill="currentColor"/></svg></span><span class="word">Allure</span></a>
+  <div class="mbar-actions">
+    <select class="profsel" id="profileSelM" aria-label="Profil affiché" hidden></select>
+    <button class="iconbtn" id="themeBtnM" type="button" aria-label="Changer de thème"><svg><use href="#i-auto"/></svg></button>
+    <button class="iconbtn accent" id="updateBtnM" type="button" aria-label="Mettre à jour"><svg><use href="#i-sync"/></svg></button>
   </div>
 </header>
 
 <main id="main">
-  <!-- ====================== ACCUEIL ====================== -->
+  <!-- ====================== AUJOURD'HUI ====================== -->
   <section class="view" id="view-accueil" hidden>
     <div class="pagehead">
       <div>
-        <div class="eyebrow" id="homeEyebrow">Ton carnet</div>
+        <div class="eyebrow" id="homeEyebrow"></div>
         <h1 class="h1" id="homeTitle">Bonjour.</h1>
         <p class="lead" id="homeLead"></p>
       </div>
     </div>
 
-    <div class="card nextcard" id="nextCard"></div>
-
-    <div class="grid hero">
-      <div class="card weekcard" id="weekCard"></div>
-      <div class="card lastcard" id="lastCard"></div>
+    <div class="bento">
+      <div class="card hero" id="nextCard"></div>
+      <div class="card feelcard" id="feelCard" hidden></div>
+      <div class="card tile formtile" id="formTile"></div>
+      <div class="card tile weekcard" id="weekCard"></div>
+      <div class="card tile lastcard" id="lastCard"></div>
+      <div class="card tile recotile" id="recoTile"></div>
+      <div class="card tile progcard" id="progCard" hidden></div>
+      <div class="card goalcard" id="goalCard"></div>
     </div>
 
-    <div class="card panel coach">
-      <div class="panelhead"><div><h2>À retenir</h2><p>Les trois choses que tes données disent en ce moment.</p></div>
-        <div class="filterrow" role="group" aria-label="Période analysée" id="periodRow">
-          <button data-period="7">7 j</button>
-          <button data-period="28" class="on">4 sem</button>
-          <button data-period="84">12 sem</button>
-          <button data-period="365">1 an</button>
-          <button data-period="all">Tout</button>
-        </div>
+    <div class="sectionhead">
+      <h2>Sur la période</h2>
+      <div class="seg" role="group" aria-label="Période analysée" id="periodRow">
+        <button data-period="7">7 j</button>
+        <button data-period="28" class="on">4 sem</button>
+        <button data-period="84">12 sem</button>
+        <button data-period="365">1 an</button>
+        <button data-period="all">Tout</button>
       </div>
-      <ul class="facts" id="coachFacts"></ul>
-      <details class="morefacts" id="moreFacts" hidden></details>
     </div>
-
-    <div class="card panel goalcard" id="goalCard"></div>
-
     <div class="kpis" id="kpis"></div>
 
-    <div class="grid two">
-      <div class="card panel">
-        <div class="panelhead"><div><h2>Volume hebdomadaire</h2><p>Kilomètres par semaine. L'objectif : une courbe régulière qui monte doucement, sans à-coups.</p></div><div class="legend" id="weeklyLegend"></div></div>
-        <div class="chart" id="weeklyChart"></div>
+    <div class="grid split">
+      <div class="card panel coach">
+        <div class="panelhead"><div><h2>À retenir</h2><p>Ce que tes données disent en ce moment.</p></div></div>
+        <ul class="facts" id="coachFacts"></ul>
+        <details class="morefacts" id="moreFacts" hidden></details>
       </div>
       <div class="card panel">
-        <div class="panelhead"><div><h2>Régularité</h2><p>Chaque case est un jour ; plus c'est foncé, plus tu as couru. La régularité compte plus que les exploits.</p></div></div>
+        <div class="panelhead"><div><h2>Régularité</h2><p>Un carré par jour, plus foncé quand tu as couru plus.</p></div></div>
         <div class="chart" id="calendarChart"></div>
         <div class="streaks" id="streaks"></div>
       </div>
     </div>
 
+    <div class="card panel">
+      <div class="panelhead"><div><h2>Volume hebdomadaire</h2><p>Kilomètres par semaine : une courbe régulière qui monte doucement.</p></div><div class="legend" id="weeklyLegend"></div></div>
+      <div class="chart" id="weeklyChart"></div>
+    </div>
+
     <div class="grid two adv">
       <div class="card panel">
-        <div class="panelhead"><div><h2>Forme &amp; fatigue<button type="button" class="help" data-help="forme" aria-label="Explication">?</button></h2><p id="loadHint">Charge d'entraînement estimée : condition (42 j), fatigue (7 j) et fraîcheur.</p></div><div class="legend" id="loadLegend"></div></div>
+        <div class="panelhead"><div><h2>Forme &amp; fatigue<button type="button" class="help" data-help="forme" aria-label="Explication">?</button></h2><p id="loadHint"></p></div><div class="legend" id="loadLegend"></div></div>
         <div class="chart" id="loadChart"></div>
         <div class="loadnow" id="loadNow"></div>
       </div>
@@ -92,32 +128,32 @@
         <div class="chart" id="distChart"></div>
       </div>
     </div>
-    <p class="modehint">Tu vois l'essentiel. Pour afficher tous les indicateurs (charge, efficacité, cadence…), passe en vue détaillée : bouton « Affichage » en haut, ou Réglages → Affichage.</p>
   </section>
 
-  <!-- ====================== PROGRESSION ====================== -->
+  <!-- ====================== ANALYSE : TENDANCES ====================== -->
   <section class="view" id="view-progression" hidden>
     <div class="pagehead">
-      <div><nav class="subnav" aria-label="Progrès"></nav><h1 class="h1">Tes tendances</h1><p class="lead">Ce qui bouge sur la durée. Regarde d'abord l'allure et le temps passé en zones faciles.</p></div>
-      <div class="filterrow" role="group" aria-label="Période analysée" id="periodRow2"></div>
+      <div><div class="eyebrow">Analyse</div><h1 class="h1">Tendances</h1><p class="lead">Ce qui bouge sur la durée : l'allure et le temps passé en zones faciles d'abord.</p></div>
+      <div class="seg" role="group" aria-label="Période analysée" id="periodRow2"></div>
     </div>
+    <nav class="subnav" aria-label="Analyse"></nav>
     <div class="grid two">
       <div class="card panel">
-        <div class="panelhead"><div><h2>Allure par sortie</h2><p>Chaque point est une sortie ; la taille suit la distance. La ligne relie les médianes mensuelles.</p></div><div class="legend" id="paceLegend"></div></div>
+        <div class="panelhead"><div><h2>Allure par sortie</h2><p>Un point par sortie, sa taille suit la distance. Pointillé : médiane du mois.</p></div><div class="legend" id="paceLegend"></div></div>
         <div class="chart" id="paceChart"></div>
       </div>
-      <div class="card panel adv">
-        <div class="panelhead"><div><h2>Efficacité aérobie<button type="button" class="help" data-help="ef" aria-label="Explication">?</button></h2><p>Mètres parcourus par minute et par battement. Plus c'est haut, plus tu avances pour le même effort cardiaque.</p></div></div>
-        <div class="chart" id="efChart"></div>
-      </div>
-    </div>
-    <div class="grid two">
       <div class="card panel">
-        <div class="panelhead"><div><h2>Temps par zone cardiaque<button type="button" class="help" data-help="zones" aria-label="Explication">?</button></h2><p id="zonesHint">Par semaine. Les sorties faciles (Z1–Z2) devraient dominer.</p></div><div class="legend" id="zonesLegend"></div></div>
+        <div class="panelhead"><div><h2>Temps par zone cardiaque<button type="button" class="help" data-help="zones" aria-label="Explication">?</button></h2><p id="zonesHint"></p></div><div class="legend" id="zonesLegend"></div></div>
         <div class="chart" id="zonesChart"></div>
       </div>
-      <div class="card panel adv">
-        <div class="panelhead"><div><h2>Cadence<button type="button" class="help" data-help="cadence" aria-label="Explication">?</button></h2><p>Pas par minute, par sortie. Une cadence plus haute et stable réduit souvent le freinage à chaque foulée.</p></div></div>
+    </div>
+    <div class="grid two adv">
+      <div class="card panel">
+        <div class="panelhead"><div><h2>Efficacité aérobie<button type="button" class="help" data-help="ef" aria-label="Explication">?</button></h2><p>Mètres par minute et par battement : plus c'est haut, mieux c'est.</p></div></div>
+        <div class="chart" id="efChart"></div>
+      </div>
+      <div class="card panel">
+        <div class="panelhead"><div><h2>Cadence<button type="button" class="help" data-help="cadence" aria-label="Explication">?</button></h2><p>Pas par minute, par sortie.</p></div></div>
         <div class="chart" id="cadenceChart"></div>
       </div>
     </div>
@@ -127,19 +163,20 @@
         <div class="tablewrap" id="monthTable"></div>
       </div>
       <div class="card panel adv">
-        <div class="panelhead"><div><h2>Tes habitudes</h2><p>Quand tu cours : jour de la semaine × moment de la journée.</p></div></div>
+        <div class="panelhead"><div><h2>Tes habitudes</h2><p>Jour de la semaine × moment de la journée.</p></div></div>
         <div class="chart" id="habitsChart"></div>
       </div>
     </div>
   </section>
 
-  <!-- ====================== SANTÉ ====================== -->
+  <!-- ====================== ANALYSE : RÉCUPÉRATION ====================== -->
   <section class="view" id="view-sante" hidden>
-    <div class="pagehead"><div><nav class="subnav" aria-label="Progrès"></nav><h1 class="h1">Récupération</h1><p class="lead">Sommeil, cœur au repos, activité quotidienne : le terrain sur lequel tu t'entraînes.</p></div></div>
+    <div class="pagehead"><div><div class="eyebrow">Analyse</div><h1 class="h1">Récupération</h1><p class="lead">Sommeil, cœur au repos, activité quotidienne : le terrain sur lequel tu t'entraînes.</p></div></div>
+    <nav class="subnav" aria-label="Analyse"></nav>
     <div class="card panel" id="healthSummary"></div>
     <div class="grid two">
       <div class="card panel">
-        <div class="panelhead"><div><h2>FC de repos nocturne<button type="button" class="help" data-help="fcnuit" aria-label="Explication">?</button></h2><p>Moyenne pendant le sommeil. Elle baisse avec l'endurance ; une hausse soudaine signale fatigue ou maladie. Points larges : jours de course.</p></div></div>
+        <div class="panelhead"><div><h2>FC de repos nocturne<button type="button" class="help" data-help="fcnuit" aria-label="Explication">?</button></h2><p>Moyenne pendant le sommeil. Points larges : jours de course.</p></div></div>
         <div class="chart" id="rhrChart"></div>
       </div>
       <div class="card panel">
@@ -148,22 +185,22 @@
       </div>
     </div>
     <div class="card panel">
-      <div class="panelhead"><div><h2>Pas quotidiens</h2><p>Ton activité hors entraînement compte aussi dans la fatigue.</p></div></div>
+      <div class="panelhead"><div><h2>Pas quotidiens</h2><p>L'activité hors entraînement compte aussi dans la fatigue.</p></div></div>
       <div class="chart" id="stepsChart"></div>
     </div>
   </section>
 
-  <!-- ====================== SORTIES ====================== -->
+  <!-- ====================== JOURNAL ====================== -->
   <section class="view" id="view-sorties" hidden>
     <div class="pagehead">
-      <div><div class="eyebrow">Historique</div><h1 class="h1">Mes sorties</h1><p class="lead" id="runsLead"></p></div>
-      <div class="filterrow" role="group" aria-label="Type d'activité" id="typeRow">
-        <button data-type="run" class="on">Course</button>
-        <button data-type="all">Toutes les activités</button>
-      </div>
+      <div><div class="eyebrow">Journal</div><h1 class="h1">Mes sorties</h1><p class="lead" id="runsLead"></p></div>
     </div>
     <div class="listtools">
-      <input type="search" id="runSearch" placeholder="Filtrer (ex. trail, 10 km, octobre)" aria-label="Filtrer les sorties">
+      <div class="search"><input type="search" id="runSearch" placeholder="Rechercher : trail, 10 km, octobre…" aria-label="Filtrer les sorties"></div>
+      <div class="seg" role="group" aria-label="Type d'activité" id="typeRow">
+        <button data-type="run" class="on">Course</button>
+        <button data-type="all">Tout</button>
+      </div>
       <select id="runSort" aria-label="Trier">
         <option value="date">Plus récentes</option>
         <option value="distance">Plus longues</option>
@@ -177,44 +214,49 @@
   <!-- ====================== DÉTAIL ====================== -->
   <section class="view" id="view-sortie" hidden>
     <div class="detailhead">
-      <a class="back" href="#sorties">← Toutes les sorties</a>
+      <a class="back" href="#sorties">← Journal</a>
       <div class="detailnav"><button class="btn" id="prevRun" type="button">‹ Précédente</button><button class="btn" id="nextRun" type="button">Suivante ›</button></div>
     </div>
     <div id="detail"></div>
   </section>
 
-  <!-- ====================== PROGRAMME ====================== -->
+  <!-- ====================== PLAN ====================== -->
   <section class="view" id="view-programme" hidden>
-    <div class="pagehead"><div><div class="eyebrow">Ton plan d'entraînement</div><h1 class="h1">Programme</h1><p class="lead">Quoi faire, quand, et à quelle intensité. Tes sorties valident les séances automatiquement.</p></div></div>
+    <div class="pagehead"><div><div class="eyebrow">Plan</div><h1 class="h1">Entraînement</h1><p class="lead">Une semaine à la fois, construite avec Hermes. Tes sorties valident les séances toutes seules.</p></div></div>
     <div id="programmePanel"></div>
   </section>
 
-  <!-- ====================== RECORDS ====================== -->
+  <!-- ====================== ANALYSE : RECORDS ====================== -->
   <section class="view" id="view-records" hidden>
-    <div class="pagehead"><div><nav class="subnav" aria-label="Progrès"></nav><h1 class="h1">Records</h1><p class="lead">Tes meilleurs temps sur chaque distance, extraits de toutes tes sorties.</p></div></div>
+    <div class="pagehead"><div><div class="eyebrow">Analyse</div><h1 class="h1">Records</h1><p class="lead">Tes meilleurs temps sur chaque distance, extraits de toutes tes sorties.</p></div></div>
+    <nav class="subnav" aria-label="Analyse"></nav>
     <div class="grid two">
-      <div class="card panel"><div class="panelhead"><div><h2>Records personnels</h2><p>Meilleur segment continu trouvé dans une sortie (pas forcément du départ).</p></div></div><div class="tablewrap" id="prTable"></div></div>
-      <div class="card panel"><div class="panelhead"><div><h2>Prédictions &amp; estimation<button type="button" class="help" data-help="riegel" aria-label="Explication">?</button></h2><p id="predHint"></p></div></div><div id="predictions"></div></div>
+      <div class="card panel"><div class="panelhead"><div><h2>Records personnels</h2><p>Meilleur segment continu trouvé dans une sortie.</p></div></div><div class="tablewrap" id="prTable"></div></div>
+      <div class="card panel"><div class="panelhead"><div><h2>Prédictions<button type="button" class="help" data-help="riegel" aria-label="Explication">?</button></h2><p id="predHint"></p></div></div><div id="predictions"></div></div>
     </div>
     <div class="grid two">
-      <div class="card panel"><div class="panelhead"><div><h2>Évolution de ton 5 km</h2><p>Meilleur 5 km trouvé dans chaque sortie d'au moins 5 km, et record en cours.</p></div><div class="legend" id="pr5kLegend"></div></div><div class="chart" id="pr5kChart"></div></div>
+      <div class="card panel"><div class="panelhead"><div><h2>Évolution de ton 5 km</h2><p>Meilleur 5 km de chaque sortie d'au moins 5 km.</p></div><div class="legend" id="pr5kLegend"></div></div><div class="chart" id="pr5kChart"></div></div>
       <div class="card panel"><div class="panelhead"><div><h2>Jalons</h2><p>Les grandes étapes de ton carnet.</p></div></div><div id="milestones"></div></div>
     </div>
   </section>
 
   <!-- ====================== RÉGLAGES ====================== -->
   <section class="view" id="view-reglages" hidden>
-    <div class="pagehead"><div><div class="eyebrow">Profil &amp; données</div><h1 class="h1">Réglages</h1><p class="lead">Ces réglages sont enregistrés sur le serveur : ils valent pour tous tes appareils et pour les résumés de l'agent.</p></div></div>
+    <div class="pagehead"><div><div class="eyebrow">Réglages</div><h1 class="h1">Profil &amp; données</h1><p class="lead">Enregistrés sur le serveur : valables sur tous tes appareils et pour Hermes.</p></div></div>
     <div class="grid two">
       <div class="card panel">
-        <div class="panelhead"><div><h2>Profil</h2><p>Sert aux zones cardiaques, à la charge d'entraînement et à l'objectif hebdo.</p></div></div>
+        <div class="panelhead"><div><h2>Profil</h2><p>Sert aux zones cardiaques, à la charge et à l'objectif hebdo.</p></div></div>
         <form id="profileForm" class="form" autocomplete="off"></form>
       </div>
-      <div class="card panel">
-        <div class="panelhead"><div><h2>Zones cardiaques</h2><p id="zonesSummary"></p></div></div>
-        <div id="zonesTable"></div>
-        <div class="panelhead" style="margin-top:22px"><div><h2>Chaussures</h2><p>Kilomètres cumulés depuis la date de mise en service.</p></div></div>
-        <div id="shoesBox"></div>
+      <div class="stack">
+        <div class="card panel">
+          <div class="panelhead"><div><h2>Zones cardiaques</h2><p id="zonesSummary"></p></div></div>
+          <div id="zonesTable"></div>
+        </div>
+        <div class="card panel">
+          <div class="panelhead"><div><h2>Chaussures</h2><p>Kilomètres cumulés depuis la mise en service.</p></div></div>
+          <div id="shoesBox"></div>
+        </div>
       </div>
     </div>
     <div class="card panel">
@@ -223,18 +265,18 @@
     </div>
     <div class="card panel adv">
       <div class="panelhead"><div><h2>Données importées</h2><p id="auditText"></p></div></div>
-      <div class="tablewrap" id="auditTable"></div>
+      <details class="audit"><summary>Voir le détail fichier par fichier</summary><div class="tablewrap" id="auditTable"></div></details>
     </div>
-    <p class="fineprint">Métriques estimées : allure ajustée (modèle de coût énergétique de Minetti), charge d'entraînement (TRIMP de Banister), prédictions (formule de Riegel), VO₂max (Daniels &amp; Gilbert). Elles sont indiquées comme telles et n'engagent que les formules. Les champs absents des fichiers restent absents : rien n'est inventé.</p>
+    <p class="fineprint">Métriques estimées : allure ajustée (coût énergétique de Minetti), charge d'entraînement (TRIMP de Banister), prédictions (Riegel), VO₂max (Daniels &amp; Gilbert). Les champs absents des fichiers restent absents : rien n'est inventé.</p>
   </section>
 </main>
 
 <nav class="tabbar" aria-label="Navigation mobile">
-  <a href="#accueil" data-view="accueil"><span>⌂</span>Aujourd'hui</a>
-  <a href="#programme" data-view="programme"><span>✓</span>Programme</a>
-  <a href="#sorties" data-view="sorties"><span>≡</span>Sorties</a>
-  <a href="#progression" data-view="progression"><span>↗</span>Progrès</a>
-  <a href="#reglages" data-view="reglages"><span>⚙</span>Réglages</a>
+  <a href="#accueil" data-view="accueil"><svg><use href="#i-today"/></svg>Aujourd'hui</a>
+  <a href="#programme" data-view="programme"><svg><use href="#i-plan"/></svg>Plan</a>
+  <a href="#sorties" data-view="sorties"><svg><use href="#i-journal"/></svg>Journal</a>
+  <a href="#progression" data-view="progression"><svg><use href="#i-chart"/></svg>Analyse</a>
+  <a href="#reglages" data-view="reglages"><svg><use href="#i-gear"/></svg>Réglages</a>
 </nav>
 </div>
 <div class="tip" id="tip" role="tooltip" hidden></div>

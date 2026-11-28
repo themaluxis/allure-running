@@ -206,7 +206,7 @@ function weeklySeries(nWeeks) {
 const isDetail = () => S.mode === 'detail';
 function applyMode() {
   document.body.dataset.mode = isDetail() ? 'detail' : 'simple';
-  const b = $('modeBtn'); if (b) { b.textContent = isDetail() ? 'Affichage : détaillé' : 'Affichage : simple'; b.title = isDetail() ? 'Tous les indicateurs sont affichés. Cliquer pour revenir à l’essentiel.' : 'Seul l’essentiel est affiché. Cliquer pour voir tous les indicateurs.'; b.classList.toggle('on', isDetail()); }
+  const b = $('modeBtn'); if (b) { b.title = isDetail() ? 'Tous les indicateurs sont affichés (charge, efficacité, cadence…).' : 'Seul l’essentiel est affiché. Activer pour voir tous les indicateurs.'; b.classList.toggle('on', isDetail()); b.setAttribute('aria-checked', String(isDetail())); }
 }
 function renderSubnav() {
   const items = [['progression', 'Tendances'], ['records', 'Records'], ['sante', 'Récupération']];
@@ -414,7 +414,8 @@ function renderHome() {
   const name = S.prenom ? `, ${S.prenom}` : '';
   const h = NOW.getHours();
   $('homeTitle').textContent = `${h < 5 ? 'Bonne nuit' : h < 18 ? 'Bonjour' : 'Bonsoir'}${name}.`;
-  renderNextCard();
+  $('homeEyebrow').textContent = cap(fmtDate(NOW, { weekday: 'long', day: 'numeric', month: 'long' }));
+  renderNextCard(); renderFeelCard(); renderFormTile(); renderRecoTile(); renderProgCard();
   $('homeLead').textContent = RUNS.length ? `${RUNS.length} sortie${RUNS.length > 1 ? 's' : ''} de course dans ton carnet, depuis le ${fmtDate(RUNS[0]._d, { day: 'numeric', month: 'long', year: 'numeric' })}.` : PROFILE.source === 'import' ? 'Exporte une sortie depuis Strava (fichier GPX ou « original ») et envoie-la à ton assistant sur Discord : elle apparaîtra ici.' : 'Tes sorties apparaîtront ici dès la première synchronisation.';
   document.querySelectorAll('#periodRow button').forEach(b => b.classList.toggle('on', String(b.dataset.period) === String(state.period)));
   renderWeekCard(); renderLastCard(); renderGoalCard(); renderKpis(); renderWeekly(); renderLoad(); renderCalendar(); renderCoach();
@@ -454,8 +455,8 @@ function renderNextCard() {
   const last = RUNS[RUNS.length - 1]; const since = last ? Math.floor((startOfDay(NOW) - startOfDay(last._d)) / DAY) : null;
   if (!PROGRAM) {
     const txt = !last ? (PROFILE.source === 'import' ? 'Envoie ta première sortie à ton assistant pour commencer.' : 'Tes sorties apparaîtront ici après la première synchronisation.') : since === 0 ? 'Sortie faite aujourd’hui. Demain : repos ou marche.' : since >= 4 ? `${since} jours sans courir : une sortie facile de 20 à 30 minutes relancerait la machine.` : since === 1 ? 'Tu as couru hier : aujourd’hui, repos ou footing très léger.' : 'Pas de séance prévue.';
-    box.innerHTML = `<div class="nexthead"><span class="eyebrow">Ta prochaine étape</span></div><h2>${esc(txt)}</h2><p>Tu n’as pas encore de programme. Hermes peut t’en construire un à partir de tes données et de ton objectif.</p><div class="nextbtns"><a class="btn primary" href="#programme">Créer mon programme</a></div>`;
-    box.className = 'card nextcard'; return;
+    box.innerHTML = `<div class="nexthead"><span class="eyebrow">Ta prochaine étape</span></div><h2>${esc(txt)}</h2><p>Tu n’as pas encore de programme. Hermes peut t’en construire un à partir de tes données et de ton objectif.</p><div class="nextbtns"><a class="btn primary" href="#programme">Créer mon programme</a></div>${weekStripHtml()}`;
+    box.className = 'card hero'; return;
   }
   const sessions = PROGRAM.sessions.slice().sort((a, b) => a.date.localeCompare(b.date));
   const todays = sessions.filter(s => s.date === today && s.status === 'planned');
@@ -465,13 +466,125 @@ function renderNextCard() {
   const prog = week.length ? `<span class="nextweek">${weekDone}/${week.length} séance${week.length > 1 ? 's' : ''} cette semaine</span>` : '';
   const when = s => { const d = Math.round((startOfDay(localDay(s.date)) - startOfDay(NOW)) / DAY); return d === 1 ? 'demain' : cap(fmtDate(localDay(s.date), { weekday: 'long', day: 'numeric', month: 'long' })); };
   const block = (s, lead) => `<div class="nexthead"><span class="eyebrow">${lead}</span>${prog}</div><h2><i class="dot t-${sessionType(s)}"></i>${esc(s.title)} <small>${sessionSize(s)}</small></h2>${sessionTarget(s) ? `<p class="ptarget">🎯 ${sessionTarget(s)}</p>` : ''}${s.notes ? `<p>${esc(s.notes)}</p>` : ''}<div class="nextbtns"><a class="btn primary" href="#programme">Voir la séance</a></div>`;
-  let cls = 'card nextcard';
+  let cls = 'card hero';
   if (todays.length) { box.innerHTML = block(todays[0], 'Aujourd’hui'); cls += ' is-today'; }
   else if (ranToday) { const v = runVerdict(ranToday); box.innerHTML = `<div class="nexthead"><span class="eyebrow">Aujourd’hui</span>${prog}</div><h2>C’est fait : ${fmtKm(ranToday.distance_metres)} km en ${fmtDur(ranToday.duree_secondes)}.</h2><p>${v ? v.text + ' ' : ''}${next ? `Prochaine séance : <b>${esc(next.title)}</b>, ${when(next).toLowerCase()} (${sessionSize(next)}).` : 'Plus de séance prévue au programme.'}</p><div class="nextbtns"><a class="btn" href="#sortie/${esc(ranToday.id)}">Voir la sortie</a><a class="btn" href="#programme">Programme</a></div>`; cls += ' is-done'; }
   else if (next) { box.innerHTML = block(next, `Repos aujourd’hui · prochaine séance ${when(next)}`); }
   else if (PROGRAM.mode === 'hebdomadaire') { const pr = pendingProposal(); box.innerHTML = `<div class="nexthead"><span class="eyebrow">Ta prochaine étape</span></div><h2>${pr ? 'La semaine suivante t’attend' : 'Semaine terminée'}</h2><p>${pr ? `Hermes propose : <b>${esc(pr.decision)}</b> — ${esc(pr.semaine?.theme || '')}. Relis-la puis applique-la.` : 'Remplis ton bilan : Hermes prépare la semaine suivante à partir de tes données et de ton ressenti.'}</p><div class="nextbtns"><a class="btn primary" href="#programme">${pr ? 'Voir la proposition' : 'Faire mon bilan'}</a></div>`; }
   else { box.innerHTML = `<div class="nexthead"><span class="eyebrow">Ta prochaine étape</span></div><h2>Programme terminé 🎉</h2><p>Demande à Hermes le bilan et la suite.</p><div class="nextbtns"><a class="btn primary" href="#programme">Voir le programme</a></div>`; }
   box.className = cls;
+  box.insertAdjacentHTML('beforeend', weekStripHtml());
+}
+// ---------------------------------------------------------------------------- accueil : la semaine en 7 pastilles
+function weekStripHtml() {
+  const mon = monday(NOW), today = dayKey(NOW);
+  const sessions = PROGRAM ? PROGRAM.sessions : [];
+  const cells = [];
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(mon, i), k = dayKey(d);
+    const ss = sessions.filter(s => s.date === k && s.status !== 'skipped');
+    const runs = RUNS.filter(a => dayKey(a._d) === k);
+    const km = sum(runs.map(a => a.distance_metres)) / 1000;
+    let pip = 'rest', label = '', href = '#programme', style = '', title = 'Repos';
+    const main = ss.find(s => !['renfo', 'marche'].includes(s.type)) || ss[0];
+    if (runs.length) { pip = main && main.status === 'done' ? 'done' : 'run'; label = `${fr(km, 1)} km`; href = `#sortie/${runs[runs.length - 1].id}`; title = `${runs.length} sortie${runs.length > 1 ? 's' : ''} · ${fr(km, 1)} km`; }
+    else if (main) {
+      const st = sessionState(main);
+      pip = st === 'done' ? 'done' : st === 'missed' ? 'missed' : 'planned';
+      style = ` style="--c:var(--t-${sessionType(main)})"`; label = main.type === 'renfo' ? 'Renfo' : `${fr(main.minutes)} min`; title = `${main.title} · ${STATE_LABEL[st]}`;
+    } else if (sessions.some(s => s.date === k && s.status === 'skipped')) { pip = 'skipped'; title = 'Séance passée'; }
+    cells.push(`<a class="wkd${k === today ? ' today' : ''}" href="${href}" title="${esc(title)}"><span>${esc(fmtDate(d, { weekday: 'narrow' }))}</span><b>${d.getDate()}</b><span class="pip ${pip}"${style}>${pip === 'run' ? Math.round(km) : ''}</span><small>${esc(label || ' ')}</small></a>`);
+  }
+  return `<div class="wkstrip" aria-label="Cette semaine">${cells.join('')}</div>`;
+}
+// ---------------------------------------------------------------------------- accueil : forme du moment
+function sparkSvg(vals, color, { zero = false } = {}) {
+  const v = vals.filter(Number.isFinite); if (v.length < 2) return '';
+  const w = 300, h = 46, lo = Math.min(...v, zero ? 0 : Infinity), hi = Math.max(...v, zero ? 0 : -Infinity), sp = hi - lo || 1;
+  const pts = vals.map((x, i) => [i / (vals.length - 1) * w, h - 4 - ((x - lo) / sp) * (h - 8)]);
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
+  const z = zero ? `<line x1="0" x2="${w}" y1="${(h - 4 - ((0 - lo) / sp) * (h - 8)).toFixed(1)}" y2="${(h - 4 - ((0 - lo) / sp) * (h - 8)).toFixed(1)}" stroke="var(--line-2)" stroke-dasharray="3 3"/>` : '';
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${z}<path class="a" fill="${color}" d="${line}L${w},${h}L0,${h}Z"/><path class="l" stroke="${color}" d="${line}" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function renderFormTile() {
+  const box = $('formTile');
+  if (!RUNS.length) { box.innerHTML = '<div class="tilehead"><h2>Forme</h2></div><p class="muted">Ta forme s’affichera après quelques sorties.</p>'; return; }
+  const data = dailyLoad(90); const last = data[data.length - 1];
+  const acute = sum(data.slice(-7).map(p => p.L)), chronic = sum(data.slice(-28).map(p => p.L)) / 4; const acwr = chronic ? acute / chronic : null;
+  const t = last.tsb;
+  const [state, advice] = t > 15 ? ['Reposé', 'Tu as de la marge : bon moment pour une séance un peu plus longue.'] : t > -10 ? ['Équilibré', 'Charge et récupération s’équilibrent : continue comme ça.'] : t > -25 ? ['Fatigué', 'La fatigue récente dépasse ta condition : garde les prochaines sorties faciles.'] : ['Très fatigué', 'Grosse charge récente : privilégie repos et récupération.'];
+  const pos = clamp((t + 40) / 70, 0, 1) * 100;
+  box.innerHTML = `<div class="tilehead"><h2>Forme du moment${help('forme')}</h2><a href="#accueil" data-adv-link class="adv">Voir la courbe</a></div>
+    <div class="state">${state}<small>${advice}</small></div>
+    <div><div class="gauge"><i style="left:${pos}%"></i></div><div class="gaugelbl"><span>Fatigué</span><span>Frais</span></div></div>
+    <div class="adv">${sparkSvg(data.slice(-42).map(p => p.tsb), cssVar('--s-form'), { zero: true })}</div>
+    <div class="minirow adv"><div><label>Condition</label><b>${fr(last.ctl)}</b><small>42 jours</small></div><div><label>Fatigue</label><b>${fr(last.atl)}</b><small>7 jours</small></div><div title="Charge des 7 derniers jours / moyenne hebdo sur 28 jours"><label>Ratio 7/28</label><b>${acwr == null ? '—' : fr(acwr, 2)}</b><small>${acwr == null ? '' : acwr < 0.8 ? 'en retrait' : acwr <= 1.3 ? 'prudent' : acwr <= 1.5 ? 'hausse rapide' : 'trop rapide'}</small></div></div>`;
+  const lk = box.querySelector('[data-adv-link]'); if (lk) lk.onclick = e => { e.preventDefault(); if (!isDetail()) saveSettings({ mode: 'detail' }); setTimeout(() => $('loadChart')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); };
+}
+// ---------------------------------------------------------------------------- accueil : « comment c'était ? » (effort perçu en un tap)
+function renderFeelCard() {
+  const box = $('feelCard'); const a = RUNS[RUNS.length - 1];
+  const days = a ? Math.floor((startOfDay(NOW) - startOfDay(a._d)) / DAY) : 99;
+  if (!a || days > 3 || noteOf(a)?.rpe) { box.hidden = true; return; }
+  const when = days === 0 ? 'd’aujourd’hui' : days === 1 ? 'd’hier' : `de ${fmtDate(a._d, { weekday: 'long' })}`;
+  box.hidden = false;
+  box.innerHTML = `<div class="feelhead"><div><div class="eyebrow">Ton ressenti</div><h2>Comment c’était, ta sortie ${when} ?</h2><p>${fmtKm(a.distance_metres)} km en ${fmtDur(a.duree_secondes)}. Note l’effort de 1 (très facile, tu pourrais chanter) à 10 (à fond) : Hermes s’en sert pour adapter ta semaine.</p></div></div>
+    <div class="rpebar" role="group" aria-label="Effort perçu de 1 à 10">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => `<button type="button" data-rpe="${v}" style="--c:${v <= 3 ? 'var(--good)' : v <= 6 ? 'var(--warn)' : 'var(--bad)'}" title="${v}/10 · ${RPE_LABEL[v]}">${v}</button>`).join('')}</div>
+    <div class="rpelbl"><span>facile</span><span>modéré</span><span>dur</span></div>
+    <a class="feelmore" href="#sortie/${esc(a.id)}">Ajouter une note ou le type de séance →</a>`;
+  box.querySelectorAll('[data-rpe]').forEach(b => b.onclick = async () => {
+    const v = Number(b.dataset.rpe); box.querySelectorAll('[data-rpe]').forEach(x => { x.disabled = true; x.classList.toggle('on', x === b); });
+    const ok = await saveNote(a, { rpe: v });
+    toast(ok ? `Noté : ${v}/10, ${RPE_LABEL[v]}. Merci !` : 'Gardé dans ce navigateur : le serveur n’a pas répondu.');
+    setTimeout(() => { box.hidden = true; }, 900);
+  });
+}
+// ---------------------------------------------------------------------------- accueil : progression du débutant (paliers + avant / maintenant)
+function paliers() {
+  const L = [['Première sortie', 'dist', 1], ['20 min de course', 'dur', 1200], ['5 km', 'dist', 5000], ['30 min sans marcher', 'nonstop', 1800], ['45 min de course', 'dur', 2700], ['8 km', 'dist', 8000], ['10 km', 'dist', 10000], ['1 h de course', 'dur', 3600], ['45 min sans marcher', 'nonstop', 2700], ['15 km', 'dist', 15000]];
+  const g = S.objectif_course; if (g?.distance_metres > 10000 && !L.some(p => p[1] === 'dist' && p[2] === g.distance_metres)) L.push([`${fr(g.distance_metres / 1000, g.distance_metres % 1000 ? 1 : 0)} km : ton objectif`, 'dist', g.distance_metres]);
+  const val = (a, k) => k === 'dist' ? a.distance_metres || 0 : k === 'dur' ? a.duree_secondes || 0 : (a.marche_secondes != null && a.marche_secondes < 60 ? a.duree_secondes || 0 : 0);
+  return L.map(([label, kind, target]) => { const hit = RUNS.find(a => val(a, kind) >= target); const best = Math.max(0, ...RUNS.map(a => val(a, kind))); return { label, kind, target, hit, best }; });
+}
+function renderProgCard() {
+  const box = $('progCard'); if (RUNS.length < 2) { box.hidden = true; return; } box.hidden = false;
+  const P = paliers(); const next = P.find(p => !p.hit); const done = P.filter(p => p.hit);
+  const fmtV = (k, v) => k === 'dist' ? `${fmtKm(v)} km` : fmtDur(v);
+  const pct = next ? clamp(next.best / next.target, 0, 1) : 1;
+  const nextHtml = next ? `<div class="nextpal"><label>Prochain palier</label><b>${esc(next.label)}</b><div class="palbar"><i style="width:${Math.round(pct * 100)}%"></i></div><small>${next.best ? `Ton meilleur : ${fmtV(next.kind, next.best)} · ${Math.round(pct * 100)} % du chemin` : 'Pas encore tenté'}${next.kind === 'nonstop' ? '. Marcher reste une bonne stratégie : ce palier viendra tout seul.' : '. Allonge de 10 % à la fois, pas plus.'}</small></div>` : '<div class="nextpal"><label>Paliers</label><b>Tous franchis 🎉</b></div>';
+  const badges = P.map(p => `<li class="${p.hit ? 'ok' : ''}${p === next ? ' next' : ''}" title="${esc(p.hit ? `Franchi le ${fmtDate(p.hit._d, { day: 'numeric', month: 'long' })}` : 'À venir')}"><i>${p.hit ? '✓' : p === next ? '→' : ''}</i><span>${esc(p.label)}</span>${p.hit ? `<small>${esc(fmtDate(p.hit._d, { day: 'numeric', month: 'short' }))}</small>` : ''}</li>`).join('');
+  // à tes débuts / maintenant : 4 premières vs 4 dernières sorties
+  let cmp = '';
+  if (RUNS.length >= 6) {
+    const A = RUNS.slice(0, 4), B = RUNS.slice(-4);
+    const runShare = l => { const k = l.filter(a => a.marche_secondes != null && a.duree_secondes); const t = sum(k.map(a => a.duree_secondes)); return k.length >= 2 && t ? 1 - sum(k.map(a => a.marche_secondes)) / t : null; };
+    const perWeek = (from) => RUNS.filter(a => a._d >= from && a._d < addDays(from, 28)).length / 4;
+    const rows = [
+      ['Durée moyenne', mean(A.map(a => a.duree_secondes)), mean(B.map(a => a.duree_secondes)), fmtDur, 1],
+      ['Plus longue sortie', Math.max(...A.map(a => a.distance_metres || 0)), Math.max(...B.map(a => a.distance_metres || 0)), v => `${fmtKm(v)} km`, 1],
+      ['Temps passé à courir', runShare(A), runShare(B), v => `${fr(v * 100)} %`, 1],
+      ['Sorties par semaine', perWeek(startOfDay(RUNS[0]._d)), perWeek(addDays(startOfDay(NOW), -27)), v => fr(v, 1), 1],
+      ['Allure moyenne', mean(A.map(a => a.allure_moyenne_sec_km)), mean(B.map(a => a.allure_moyenne_sec_km)), v => `${fmtPace(v)} /km`, 0],
+    ].filter(r => r[1] != null && r[2] != null);
+    cmp = `<div class="then"><label>À tes débuts → maintenant</label><ul>${rows.map(([l, x, y, f, better]) => `<li><span>${l}</span><em>${f(x)}</em><i>→</i><b class="${better && y > x * 1.02 ? 'up' : ''}">${f(y)}</b></li>`).join('')}</ul><small>Tes 4 premières sorties comparées aux 4 dernières. L’allure n’est pas un but en soi : courir lentement fait progresser.</small></div>`;
+  }
+  box.innerHTML = `<div class="tilehead"><h2>Ta progression</h2><span>${done.length}/${P.length} paliers</span></div><div class="proggrid"><div>${nextHtml}<ul class="badges">${badges}</ul></div>${cmp}</div>`;
+}
+// ---------------------------------------------------------------------------- accueil : récupération
+function renderRecoTile() {
+  const box = $('recoTile'); const days = healthDays(7);
+  const nights = []; for (let i = 6; i >= 0; i--) { const k = dayKey(addDays(startOfDay(NOW), -i)); const v = HEALTH[k]; nights.push({ k, d: addDays(startOfDay(NOW), -i), s: v?.sommeil?.sommeil_secondes ?? null }); }
+  const got = nights.filter(n => Number.isFinite(n.s));
+  const rhrAll = healthDays(28).map(d => d.v.fc_repos_nuit_bpm).filter(Number.isFinite);
+  if (!got.length && !rhrAll.length) { box.innerHTML = '<div class="tilehead"><h2>Récupération</h2></div><p class="muted">Porte ta montre la nuit : sommeil et FC de repos apparaîtront ici.</p>'; return; }
+  const avg = got.length ? mean(got.map(n => n.s)) : null; const lastN = got[got.length - 1];
+  const maxS = Math.max(9 * 3600, ...got.map(n => n.s));
+  const recent = rhrAll.length >= 4 ? mean(rhrAll.slice(-3)) : null, base = rhrAll.length >= 6 ? mean(rhrAll.slice(0, -3)) : null; const diff = recent != null && base != null ? recent - base : null;
+  box.innerHTML = `<div class="tilehead"><h2>Récupération</h2><a href="#sante">Détails</a></div>
+    <div class="bigline"><b>${lastN ? fmtHM(lastN.s) : '—'}</b><span>${lastN ? `dernière nuit · moyenne 7 j ${fmtHM(avg)}` : 'pas de nuit récente'}</span></div>
+    <div class="nights">${nights.map(n => `<i class="${Number.isFinite(n.s) && n.s < 6.5 * 3600 ? 'low' : ''}" style="height:${Number.isFinite(n.s) ? Math.max(4, n.s / maxS * 100) : 4}%;${Number.isFinite(n.s) ? '' : 'opacity:.25'}" title="${esc(fmtDate(n.d, { weekday: 'long', day: 'numeric' }))} : ${Number.isFinite(n.s) ? fmtHM(n.s) : 'pas de donnée'}"></i>`).join('')}</div>
+    <div class="nightlbl">${nights.map(n => `<span>${esc(fmtDate(n.d, { weekday: 'narrow' }))}</span>`).join('')}</div>
+    <div class="minirow" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><label>FC nuit (3 j)</label><b>${recent != null ? fr(recent) : '—'}</b><small>${diff == null ? 'bpm' : `${signed(diff, 1)} bpm vs avant`}</small></div><div><label>Nuits &lt; 6 h 30</label><b>${got.filter(n => n.s < 6.5 * 3600).length}</b><small>sur ${got.length} enregistrée${got.length > 1 ? 's' : ''}</small></div></div>`;
 }
 function renderWeekCard() {
   const wk = monday(NOW), runs = RUNS.filter(a => a._d >= wk);
@@ -556,7 +669,7 @@ function renderKpis() {
     ['Sorties', `${A.n}`, '', delta(A.n, B.n, v => fr(v))],
     ['Distance', fmtKm(A.dist), 'km', delta(A.dist, B.dist, v => fmtKm(v), false, ' km')],
     ['Temps de course', fmtDur(A.dur), '', delta(A.dur, B.dur, v => fmtDur(v))],
-    ['Allure moyenne', fmtPace(A.pace), '/km', delta(A.pace, B.pace, v => fmtPace(v), true, ' /km')],
+    ['Allure moyenne', fmtPace(A.pace), '/km', delta(A.pace, B.pace, v => fmtPace(v), true, ' /km').replace(/delta (up|down)/, 'delta neutral')],
     ['Dénivelé positif', A.elev == null ? '—' : fr(A.elev), A.elev == null ? '' : 'm', delta(A.elev, B.elev, v => fr(v), false, ' m')],
     ['FC moyenne', A.hr ? fr(A.hr) : '—', A.hr ? 'bpm' : '', A.hr ? delta(A.hr, B.hr, v => fr(v), true, ' bpm') : '<div class="delta neutral">pas de cardio sur la période</div>'],
   ];
@@ -808,7 +921,6 @@ function renderDetail() {
   const ADV = new Set(['Allure ajustée', 'Calories', 'Charge', 'Dérive cardiaque', 'Cadence', 'Puissance', 'Température']);
   const TIP = { 'Allure ajustée': 'gap', Charge: 'charge', 'Dérive cardiaque': 'derive', Cadence: 'cadence' };
   box.append(el('div', { class: 'dstats', html: stats.map(([l, v, u, s]) => `<div class="card dstat${ADV.has(l) ? ' adv' : ''}"><label>${l}${TIP[l] ? help(TIP[l]) : ''}</label><b>${v}${u ? `<small>${u}</small>` : ''}</b>${s ? `<div class="sub">${esc(s)}</div>` : ''}</div>`).join('') }));
-  if (a.course) { const noteCard = el('div', { class: 'card panel notecard' }); box.append(noteCard); renderNote(noteCard, a); }
   // carte + flux
   const mapCard = el('div', { class: 'card mapcard' });
   const mapDiv = el('div', { class: 'map', id: 'map' });
@@ -821,6 +933,7 @@ function renderDetail() {
   const grid = el('div', { class: 'grid two' }); box.append(grid);
   const splitsCard = el('div', { class: 'card panel' }); grid.append(splitsCard); renderSplits(splitsCard, a);
   const right = el('div', { style: 'display:grid;gap:14px;align-content:start' }); grid.append(right);
+  if (a.course) { const noteCard = el('div', { class: 'card panel notecard' }); right.append(noteCard); renderNote(noteCard, a); }
   const zonesCard = el('div', { class: 'card panel' }); right.append(zonesCard); renderRunZones(zonesCard, a);
   const insightCard = el('div', { class: 'card panel' }); right.append(insightCard); renderInsights(insightCard, a);
 }
@@ -989,7 +1102,9 @@ function renderRecords() {
   if (!ref) { $('predHint').textContent = 'Il faut au moins un effort continu de 3 km dans les 4 derniers mois.'; box.innerHTML = '<div class="empty">Pas encore de référence récente.</div>'; }
   else {
     $('predHint').textContent = `Formule de Riegel à partir de ton meilleur effort récent : ${ref.nom} en ${fmtClock(ref.duree_secondes)} (${fmtDate(ref.run._d, { day: 'numeric', month: 'short' })}). Indicatif : moins fiable à mesure qu'on s'éloigne de la distance de référence.`;
-    const targets = [[5000, '5 km'], [10000, '10 km'], [21097.5, 'Semi'], [42195, 'Marathon']];
+    // en vue simple, pas de prédiction loin de ce que tu cours vraiment (Riegel devient irréaliste)
+    const longest = Math.max(0, ...RUNS.filter(a => (NOW - a._d) < 56 * DAY).map(a => a.distance_metres || 0));
+    const targets = [[5000, '5 km'], [10000, '10 km'], [21097.5, 'Semi'], [42195, 'Marathon']].filter(([d]) => isDetail() || d <= Math.max(10000, longest * 2));
     box.innerHTML = `<div class="pred">${targets.map(([d, n]) => { const t = ref.duree_secondes * Math.pow(d / ref.distance_metres, 1.06); return `<div><label>${n}</label><b>${fmtClock(t)}</b><small>${fmtPace(t / (d / 1000), true)}</small></div>`; }).join('')}</div>`;
     // VO2max (Daniels & Gilbert)
     let vo2 = null;
@@ -1230,8 +1345,11 @@ function renderProgramme() {
   const weekKey = s => dayKey(monday(localDay(s.date)));
   const theme = k => (PROGRAM.semaines || []).find(w => w.debut === k) || {};
   // --- en-tête
-  host.append(el('div', { class: 'card panel program-summary', html: `<div class="program-summary-top"><div><div class="eyebrow">${PROGRAM.auteur === 'hermes' ? 'Conçu avec Hermes' : 'Programme'} · semaine ${curWeek}${PROGRAM.mode === 'hebdomadaire' ? ' · une semaine à la fois' : ` sur ${totalWeeks}`}</div><h2>${esc(PROGRAM.titre || 'Mon programme')}</h2>${PROGRAM.objectif ? `<p>${esc(PROGRAM.objectif)}</p>` : ''}</div><div class="program-count"><b>${due.length ? Math.round(doneDue / due.length * 100) + ' %' : '—'}</b><span>des séances prévues<br>jusqu’ici sont faites</span></div></div><div class="program-progress"><i style="width:${sorted.length ? Math.round(done / sorted.length * 100) : 0}%"></i></div><div class="program-muted">${done} séance${done > 1 ? 's' : ''} faite${done > 1 ? 's' : ''} sur ${sorted.length} · du ${fmtDate(start, { day: 'numeric', month: 'long' })} au ${fmtDate(end, { day: 'numeric', month: 'long', year: 'numeric' })}${PROGRAM.maj ? ` · mis à jour le ${fmtDate(PROGRAM.maj, { day: 'numeric', month: 'short' })}` : ''}</div>${PROGRAM.resume ? `<details class="presume"><summary>La logique du plan</summary><p>${esc(PROGRAM.resume)}</p></details>` : ''}` }));
-  renderGarminPushCard(host, sorted, today);
+  const top = el('div', { class: 'planhead' }); host.append(top);
+  top.append(el('div', { class: 'card panel program-summary', html: `<div class="program-summary-top"><div><div class="eyebrow">${PROGRAM.auteur === 'hermes' ? 'Conçu avec Hermes' : 'Programme'} · semaine ${curWeek}${PROGRAM.mode === 'hebdomadaire' ? ' · une semaine à la fois' : ` sur ${totalWeeks}`}</div><h2>${esc(PROGRAM.titre || 'Mon programme')}</h2>${PROGRAM.objectif ? `<p>${esc(PROGRAM.objectif)}</p>` : ''}</div><div class="program-count"><b>${due.length ? Math.round(doneDue / due.length * 100) + ' %' : '—'}</b><span>des séances prévues<br>jusqu’ici sont faites</span></div></div><div class="program-progress"><i style="width:${sorted.length ? Math.round(done / sorted.length * 100) : 0}%"></i></div><div class="program-muted">${done} séance${done > 1 ? 's' : ''} faite${done > 1 ? 's' : ''} sur ${sorted.length} · du ${fmtDate(start, { day: 'numeric', month: 'long' })} au ${fmtDate(end, { day: 'numeric', month: 'long', year: 'numeric' })}${PROGRAM.maj ? ` · mis à jour le ${fmtDate(PROGRAM.maj, { day: 'numeric', month: 'short' })}` : ''}</div>${PROGRAM.resume ? `<details class="presume"><summary>La logique du plan</summary><p>${esc(PROGRAM.resume)}</p></details>` : ''}` }));
+  renderGarminPushCard(top, sorted, today);
+  const coachFirst = (PROGRAM.mode === 'hebdomadaire' || PROGRAM.cadre) && pendingProposal();
+  if (coachFirst) host.append(coachCard());
   // --- navigation hebdomadaire : uniquement les semaines réellement présentes,
   // plus la semaine courante (qui peut rester vide en mode adaptatif).
   const thisKey = dayKey(monday(NOW));
@@ -1275,7 +1393,7 @@ function renderProgramme() {
     if (nextIndex >= 0 && nextIndex < weekKeys.length) { selectedProgramWeek = weekKeys[nextIndex]; renderProgramme(); }
   }));
   // --- mode hebdomadaire : bilan → proposition d'Hermes → application
-  if (PROGRAM.mode === 'hebdomadaire' || PROGRAM.cadre) host.append(coachCard());
+  if ((PROGRAM.mode === 'hebdomadaire' || PROGRAM.cadre) && !coachFirst) host.append(coachCard());
   if (PROGRAM.cadre) host.append(cadreCard(PROGRAM.cadre));
   host.append(hermesCard(true));
   // --- outils manuels
@@ -1359,40 +1477,53 @@ $('runSearch').addEventListener('input', e => { state.search = e.target.value; r
 $('runSort').addEventListener('change', e => { state.sort = e.target.value; renderRuns(); });
 // thème
 const THEME_KEY = 'allure.theme';
-function applyTheme(t) { document.documentElement.dataset.theme = t === 'auto' ? '' : t; $('themeBtn').textContent = t === 'dark' ? '☾' : t === 'light' ? '☀' : '◐'; $('themeBtn').title = `Thème : ${t === 'auto' ? 'automatique' : t === 'dark' ? 'sombre' : 'clair'}`; document.querySelector('meta[name=theme-color]').setAttribute('content', isDark() ? '#0c0f0d' : '#f2f4ef'); }
+function applyTheme(t) {
+  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  const icon = t === 'dark' ? 'i-moon' : t === 'light' ? 'i-sun' : 'i-auto', label = `Thème ${t === 'auto' ? 'auto' : t === 'dark' ? 'sombre' : 'clair'}`;
+  for (const id of ['themeBtn', 'themeBtnM']) { const b = $(id); if (!b) continue; b.querySelector('use').setAttribute('href', `#${icon}`); const s = b.querySelector('span'); if (s) s.textContent = label; b.title = label; }
+  document.querySelector('meta[name=theme-color]').setAttribute('content', isDark() ? '#0b0b0f' : '#f5f5f8');
+}
 let theme = 'auto'; try { theme = localStorage.getItem(THEME_KEY) || 'auto'; } catch (e) { /* ignore */ }
 applyTheme(theme);
-$('themeBtn').addEventListener('click', () => { theme = theme === 'auto' ? 'dark' : theme === 'dark' ? 'light' : 'auto'; try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* ignore */ } applyTheme(theme); if (currentMap) { currentMap.remove(); currentMap = null; } renderCurrent(); });
+for (const id of ['themeBtn', 'themeBtnM']) $(id).addEventListener('click', () => { theme = theme === 'auto' ? 'dark' : theme === 'dark' ? 'light' : 'auto'; try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* ignore */ } applyTheme(theme); if (currentMap) { currentMap.remove(); currentMap = null; } renderCurrent(); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme === 'auto') { applyTheme('auto'); renderCurrent(); } });
 // mise à jour
 // Le serveur répond 202 tout de suite et lance la mise à jour en fond ; on suit GET /api/update/status
 // (une requête longue serait coupée par le reverse proxy / Cloudflare avant la fin).
+// Les deux boutons (barre latérale, barre mobile) reflètent le même état.
+function setUpd(label, busy) {
+  const d = $('updateBtn'), m = $('updateBtnM');
+  d.disabled = m.disabled = !!busy; d.classList.toggle('spin', !!busy); m.classList.toggle('spin', !!busy);
+  d.querySelector('span').textContent = label; m.title = label; m.setAttribute('aria-label', label);
+}
 async function followUpdate(startedAt) {
-  const b = $('updateBtn'); const t0 = Date.now(); let fails = 0;
-  b.disabled = true; b.textContent = 'Mise à jour…'; toast('Synchronisation et analyse en cours…', 600000);
+  const t0 = Date.now(); let fails = 0;
+  setUpd('Mise à jour…', true); toast('Synchronisation et analyse en cours…', 600000);
   while (Date.now() - t0 < 25 * 60000) {
     await new Promise(res => setTimeout(res, 2500));
     let job = null;
     try { const r = await fetch(`/api/update/status${PQ}`, { credentials: 'same-origin', cache: 'no-store' }); const d = await r.json(); if (r.ok && d.ok) job = d.job; } catch (e) { /* proxy ou réseau : on réessaie */ }
     if (!job) { if (++fails >= 8) break; continue; }
     fails = 0;
-    b.textContent = `Mise à jour… ${Math.round((Date.now() - t0) / 1000)} s`;
+    setUpd(`Mise à jour… ${Math.round((Date.now() - t0) / 1000)} s`, true);
     if (job.state === 'running') continue;
-    if (job.state === 'ok' && (!startedAt || job.started_at >= startedAt)) { b.textContent = '✓ Terminé'; toast('Mise à jour terminée, rechargement…'); setTimeout(() => location.reload(), 700); return; }
+    if (job.state === 'ok' && (!startedAt || job.started_at >= startedAt)) { setUpd('Terminé', true); toast('Mise à jour terminée, rechargement…'); setTimeout(() => location.reload(), 700); return; }
     throw new Error(job.error || 'La mise à jour a échoué.');
   }
   throw new Error('Plus de nouvelles du serveur : la mise à jour continue peut-être, recharge la page dans une minute.');
 }
-function updateFailed(e) { const b = $('updateBtn'); b.disabled = false; b.textContent = '↻ Réessayer'; toast(e.message || 'Impossible de lancer la mise à jour.', 12000); }
-$('updateBtn').addEventListener('click', async () => {
+function updateFailed(e) { setUpd('Réessayer', false); toast(e.message || 'Impossible de lancer la mise à jour.', 12000); }
+async function startUpdate() {
   if (!SERVER) return toast('Ouvre le dashboard via le serveur pour lancer une mise à jour.');
-  const b = $('updateBtn'); b.disabled = true; b.textContent = 'Mise à jour…';
+  setUpd('Mise à jour…', true);
   try {
     const r = await fetch(`/api/update${PQ}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store' }); const data = await r.json().catch(() => ({}));
     if (!r.ok || !data.ok) throw new Error(data.error || `Lancement de la mise à jour impossible (HTTP ${r.status}).`);
     await followUpdate(data.job && data.job.started_at);
   } catch (e) { updateFailed(e); }
-});
+}
+$('updateBtn').addEventListener('click', startUpdate);
+$('updateBtnM').addEventListener('click', startUpdate);
 // Page rechargée pendant une mise à jour : on reprend le suivi.
 if (SERVER) fetch(`/api/update/status${PQ}`, { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).then(d => { if (d && d.ok && d.job && d.job.state === 'running' && !d.job.autre_profil) followUpdate(d.job.started_at).catch(updateFailed); }).catch(() => {});
 // état de synchro
@@ -1408,13 +1539,16 @@ if (SERVER) fetch(`/api/update/status${PQ}`, { credentials: 'same-origin', cache
 window.addEventListener('error', e => { try { toast(`Erreur d’affichage : ${e.message}`, 12000); } catch (_) { /* noop */ } });
 // choix du profil (visible seulement s'il y en a plusieurs)
 (function profileSwitch() {
-  const sel = $('profileSel'); if (!sel || !PROFILE.autres?.length) return;
-  sel.innerHTML = [{ id: PROFILE.id, nom: PROFILE.nom }, ...PROFILE.autres].map(x => `<option value="${esc(x.id)}">${esc(x.nom)}</option>`).join('');
-  sel.value = PROFILE.id; sel.hidden = false;
-  sel.addEventListener('change', () => { location.href = `/?p=${encodeURIComponent(sel.value)}#accueil`; });
+  if (!PROFILE.autres?.length) return;
+  for (const id of ['profileSel', 'profileSelM']) {
+    const sel = $(id); if (!sel) continue;
+    sel.innerHTML = [{ id: PROFILE.id, nom: PROFILE.nom }, ...PROFILE.autres].map(x => `<option value="${esc(x.id)}">${esc(x.nom)}</option>`).join('');
+    sel.value = PROFILE.id; sel.hidden = false;
+    sel.addEventListener('change', () => { location.href = `/?p=${encodeURIComponent(sel.value)}#accueil`; });
+  }
   document.title = `Allure — ${PROFILE.nom}`;
 })();
-$('modeBtn').addEventListener('click', () => { saveSettings({ mode: isDetail() ? 'simple' : 'detail' }); applyMode(); toast(isDetail() ? 'Vue détaillée : tous les indicateurs.' : 'Vue simple : l’essentiel.', 2500); });
+$('modeBtn').addEventListener('click', () => { saveSettings({ mode: isDetail() ? 'simple' : 'detail' }); applyMode(); toast(isDetail() ? 'Indicateurs avancés affichés.' : 'Retour à l’essentiel.', 2500); });
 applyMode();
 recompute(); computePR();
 if (!location.hash) location.hash = 'accueil';
