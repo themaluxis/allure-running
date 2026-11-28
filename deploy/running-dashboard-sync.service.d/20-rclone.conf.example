@@ -1,0 +1,3 @@
+# 2026-11-28 : rclone doit pouvoir réenregistrer son jeton OAuth rafraîchi (sinon ERROR « read-only file system »)
+[Service]
+ReadWritePaths=<HOME>/.config/rclone

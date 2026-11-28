@@ -1,3 +1,4 @@
+# Modèle : remplacer <PROJECT_ROOT>, <HOME>, <LOCAL_USER>, <LAN_CIDR>. Copie de l unité installée sur dietpi (28/11/2026).
 [Unit]
 Description=ALLURE Garmin sync (%I)
 After=network-online.target
@@ -5,19 +6,19 @@ Wants=network-online.target
 
 [Service]
 Type=exec
-User=dietpi
-Group=dietpi
-WorkingDirectory=/home/dietpi/.hermes/running
-Environment=HOME=/home/dietpi
-EnvironmentFile=-/home/dietpi/.config/allure/garmin-sync.env
+User=<LOCAL_USER>
+Group=<LOCAL_USER>
+WorkingDirectory=<PROJECT_ROOT>
+Environment=HOME=<HOME>
+EnvironmentFile=-<HOME>/.config/allure/garmin-sync.env
 UMask=0077
 StandardInput=socket
 StandardOutput=socket
-ExecStart=/home/dietpi/.hermes/running/.venv/bin/python /home/dietpi/.hermes/running/bin/garmin_sync_service.py
+ExecStart=<PROJECT_ROOT>/.venv/bin/python <PROJECT_ROOT>/bin/garmin_sync_service.py
 TimeoutStartSec=5min
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/home/dietpi/.hermes/running/data/raw /home/dietpi/.hermes/running/profiles
+ReadWritePaths=<PROJECT_ROOT>/data/raw <PROJECT_ROOT>/profiles
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true

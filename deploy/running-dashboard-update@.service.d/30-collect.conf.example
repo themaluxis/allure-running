@@ -1,0 +1,3 @@
+# 2026-11-28 : instances Accept=yes : ne pas garder les instances en échec affichées indéfiniment (le journal garde l historique)
+[Unit]
+CollectMode=inactive-or-failed

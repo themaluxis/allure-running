@@ -1,0 +1,9 @@
+# 2026-11-25: use the live Garmin MCP token store (DI refresh tokens rotate;
+# the old ~/.garminconnect_base64 export went stale). Path, not string, so
+# refreshed tokens are persisted back and stay in sync with the MCP.
+[Service]
+Environment=GARMIN_TOKEN_STORE_MAXENCE=<HOME>/.local/share/garmin-mcp/maxence
+ReadWritePaths=<HOME>/.local/share/garmin-mcp/maxence
+StandardError=journal
+Environment=GARMIN_TOKEN_STORE_ANAIS=<HOME>/.local/share/garmin-mcp/wife
+ReadWritePaths=<HOME>/.local/share/garmin-mcp/wife

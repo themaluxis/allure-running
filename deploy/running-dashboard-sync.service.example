@@ -1,0 +1,25 @@
+# Modèle : remplacer <PROJECT_ROOT>, <HOME>, <LOCAL_USER>, <LAN_CIDR>. Copie de l unité installée sur dietpi (28/11/2026).
+[Unit]
+Description=Allure Running: scheduled sync, analysis and dashboard rebuild
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=<LOCAL_USER>
+Group=<LOCAL_USER>
+WorkingDirectory=<PROJECT_ROOT>
+Environment=HOME=<HOME>
+UMask=0077
+ExecStart=<PROJECT_ROOT>/running.sh dashboard
+TimeoutStartSec=20min
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=<PROJECT_ROOT>/data <PROJECT_ROOT>/state <PROJECT_ROOT>/dashboard.html
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+MemoryDenyWriteExecute=true

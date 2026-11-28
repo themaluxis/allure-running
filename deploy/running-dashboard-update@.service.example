@@ -1,6 +1,6 @@
-# Template only: replace <LOCAL_USER> and <PROJECT_ROOT>.
+# Modèle : remplacer <PROJECT_ROOT>, <HOME>, <LOCAL_USER>, <LAN_CIDR>. Copie de l unité installée sur dietpi (28/11/2026).
 [Unit]
-Description=Refresh Allure Running dashboard data
+Description=Refresh Allure Running dashboard data (%I)
 After=network-online.target
 Wants=network-online.target
 
@@ -9,14 +9,14 @@ Type=oneshot
 User=<LOCAL_USER>
 Group=<LOCAL_USER>
 WorkingDirectory=<PROJECT_ROOT>
-Environment=HOME=%h
+Environment=HOME=<HOME>
 UMask=0077
 StandardInput=socket
-ExecStart=<PROJECT_ROOT>/running.sh dashboard
+ExecStart=<PROJECT_ROOT>/running.sh socket-update
 TimeoutStartSec=20min
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=<PROJECT_ROOT>/data/raw <PROJECT_ROOT>/data/activities <PROJECT_ROOT>/state <PROJECT_ROOT>/dashboard.html
+ReadWritePaths=<PROJECT_ROOT>/data <PROJECT_ROOT>/state <PROJECT_ROOT>/dashboard.html <PROJECT_ROOT>/profiles
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true

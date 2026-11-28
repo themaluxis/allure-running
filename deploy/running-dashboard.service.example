@@ -1,6 +1,6 @@
-# Template only: replace <LOCAL_USER>, <PROJECT_ROOT>, and <LAN_CIDR>.
+# Modèle : remplacer <PROJECT_ROOT>, <HOME>, <LOCAL_USER>, <LAN_CIDR>. Copie de l unité installée sur dietpi (28/11/2026).
 [Unit]
-Description=Allure Running dashboard (private LAN)
+Description=Allure Running dashboard (LAN, reverse-proxy restricted)
 After=network-online.target
 Wants=network-online.target
 
@@ -9,18 +9,18 @@ Type=simple
 User=<LOCAL_USER>
 Group=<LOCAL_USER>
 WorkingDirectory=<PROJECT_ROOT>
-Environment=HOME=%h
-Environment=RUNNING_ROOT=<PROJECT_ROOT>
-Environment=RUNNING_DASHBOARD_HOST=127.0.0.1
-Environment=RUNNING_DASHBOARD_PORT=8092
+Environment=HOME=<HOME>
 UMask=0077
 ExecStart=/usr/bin/python3 <PROJECT_ROOT>/bin/serve_dashboard.py
 Restart=on-failure
 RestartSec=5
+TimeoutStopSec=15
+KillSignal=SIGTERM
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
+ReadWritePaths=<PROJECT_ROOT>/state/user <PROJECT_ROOT>/profiles
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
@@ -30,3 +30,6 @@ RestrictNamespaces=true
 MemoryDenyWriteExecute=true
 IPAddressDeny=any
 IPAddressAllow=<LAN_CIDR>
+
+[Install]
+WantedBy=multi-user.target

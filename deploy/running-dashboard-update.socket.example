@@ -1,4 +1,4 @@
-# Template only; uses a private Unix socket to request a refresh.
+# Modèle : remplacer <PROJECT_ROOT>, <HOME>, <LOCAL_USER>, <LAN_CIDR>. Copie de l unité installée sur dietpi (28/11/2026).
 [Unit]
 Description=Allure Running dashboard update trigger socket
 
@@ -9,6 +9,7 @@ SocketGroup=<LOCAL_USER>
 SocketMode=0600
 Accept=yes
 RemoveOnStop=true
+Service=running-dashboard-update@.service
 
 [Install]
 WantedBy=sockets.target

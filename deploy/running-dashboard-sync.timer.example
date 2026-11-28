@@ -1,0 +1,10 @@
+# Modèle : remplacer <PROJECT_ROOT>, <HOME>, <LOCAL_USER>, <LAN_CIDR>. Copie de l unité installée sur dietpi (28/11/2026).
+[Unit]
+Description=Allure Running: sync every 30 minutes during the day
+
+[Timer]
+OnCalendar=*-*-* 06..23:07,37:00
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
