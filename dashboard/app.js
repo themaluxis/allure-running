@@ -1184,21 +1184,6 @@ function hermesCard(hasPlan) {
   card.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Copié : colle-le dans ta conversation avec Hermes.'); } catch (e) { toast('Copie impossible : sélectionne le texte à la main.'); } });
   return card;
 }
-function sessionCard(s) {
-  const st = sessionState(s); const run = s.activityId ? RUNS.find(a => a.id === s.activityId) : null; const target = sessionTarget(s);
-  const candidates = programCandidates(s);
-  const assoc = `<option value="">Pas de sortie associée</option>` + candidates.map(a => `<option value="${esc(a.id)}"${a.id === s.activityId ? ' selected' : ''}>${esc(fmtDate(a._d, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${fmtKm(a.distance_metres)} km · ${fmtDur(a.duree_secondes)}</option>`).join('');
-  const card = el('article', { class: `psession st-${st}` });
-  card.innerHTML = `<div class="phead"><div><span class="pdate">${esc(cap(fmtDate(localDay(s.date), { weekday: 'long', day: 'numeric', month: 'long' })))}</span><h3><i class="dot t-${sessionType(s)}"></i>${esc(s.title)}</h3><div class="pmeta">${sessionSize(s)} · ${esc(P_TYPES[sessionType(s)])}</div></div><span class="pstate">${STATE_LABEL[st]}</span></div>
-    ${target ? `<p class="ptarget">🎯 ${target}</p>` : ''}
-    ${Array.isArray(s.etapes) && s.etapes.length ? `<ol class="psteps">${s.etapes.map(x => `<li><b>${esc(x.label)}</b>${x.minutes ? ` <span>${fr(x.minutes)} min</span>` : ''}${x.detail ? ` — ${esc(x.detail)}` : ''}</li>`).join('')}</ol>` : ''}
-    ${s.notes ? `<p class="pnote">${esc(s.notes)}</p>` : ''}
-    ${s.pourquoi ? `<p class="pwhy"><b>Pourquoi :</b> ${esc(s.pourquoi)}</p>` : ''}
-    ${run ? `<a class="prun" href="#sortie/${esc(run.id)}">✓ ${fmtKm(run.distance_metres)} km en ${fmtDur(run.duree_secondes)} · ${fmtPace(run.allure_moyenne_sec_km, true)} ${verdictPill(run)}</a>` : ''}
-    <div class="pactions"><button class="btn${st === 'today' || st === 'missed' ? ' primary' : ''}" type="button" data-action="toggle" data-id="${esc(s.id)}">${s.status === 'done' ? 'Annuler « faite »' : 'Marquer faite'}</button>${s.status === 'planned' ? `<button class="btn" type="button" data-action="skip" data-id="${esc(s.id)}">Passer</button>` : ''}
-    <details class="pedit"><summary>Modifier</summary><form class="form program-edit" data-id="${esc(s.id)}"><div class="f"><label>Date</label><input name="date" type="date" value="${esc(s.date)}" required></div><div class="f"><label>Durée (min)</label><input name="minutes" type="number" min="5" max="300" step="5" value="${s.minutes}" required></div><div class="f"><label>Séance</label><input name="title" maxlength="80" value="${esc(s.title)}" required></div><div class="f"><label>Sortie associée</label><select name="activityId">${assoc}</select></div><div class="f full"><label>Consigne</label><textarea name="notes" maxlength="800" rows="2">${esc(s.notes || '')}</textarea></div><div class="fbtns"><button class="btn primary" type="submit">Enregistrer</button><button class="btn danger" type="button" data-action="delete" data-id="${esc(s.id)}">Retirer la séance</button></div></form></details></div>`;
-  return card;
-}
 function quickStartCard() {
   const setup = el('details', { class: 'card panel ptools' });
   const weekdays = [[1, 'Lundi'], [2, 'Mardi'], [3, 'Mercredi'], [4, 'Jeudi'], [5, 'Vendredi']];
@@ -1231,48 +1216,6 @@ async function acceptProposal(btn, prop) {
     const data = await r.json().catch(() => ({})); if (!r.ok || !data.ok) throw new Error(data.error || 'Application impossible.');
     toast('Semaine ajoutée au programme.'); await syncUser(); renderCurrent();
   } catch (e) { toast(e.message || 'Application impossible.'); btn.disabled = false; btn.textContent = 'Appliquer au programme'; }
-}
-function coachCard() {
-  const box = el('div', { class: 'card panel coachcard' }); const prop = pendingProposal(); const dem = isObj(U.demande) && U.demande.id ? U.demande : null;
-  const last = (PROGRAM.bilans || []).slice(-1)[0];
-  if (prop) {
-    const wd = localDay(prop.semaine.debut);
-    box.innerHTML = `<div class="panelhead"><div><span class="eyebrow">Proposition d’Hermes · ${esc(fmtDate(prop.creeLe, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span><h2>Semaine du ${esc(fmtDate(wd, { day: 'numeric', month: 'long' }))} · ${esc(prop.semaine.theme || '')}</h2></div><span class="pdecision d-${esc((prop.decision || '').normalize('NFD').replace(/[^A-Za-z]/g, '').toLowerCase())}">${esc(prop.decision)}</span></div>
-      <p><b>Pourquoi :</b> ${esc(prop.justification)}</p>${prop.semaine.note ? `<p class="program-muted">${esc(prop.semaine.note)}</p>` : ''}
-      <details class="presume"><summary>Bilan de la semaine écoulée</summary><p>${esc(prop.bilan)}</p></details>
-      ${proposalTable(prop.sessions)}
-      <h3 class="psub">Point d’étape</h3>${pointEtapeHtml(prop.point_etape)}
-      ${(prop.avertissements || []).length ? `<p class="program-muted">⚠️ ${prop.avertissements.map(esc).join(' · ')}</p>` : ''}
-      <div class="fbtns"><button class="btn primary" type="button" data-accept>Appliquer au programme</button></div>
-      <p class="program-muted">Les séances prévues de cette semaine sont remplacées ; les séances déjà faites restent. Pour changer quelque chose, réponds à Hermes sur Discord ou envoie un nouveau bilan.</p>`;
-    box.querySelector('[data-accept]').onclick = e => acceptProposal(e.currentTarget, prop);
-  } else {
-    const waiting = dem && (!U.proposition || U.proposition.demandeId !== dem.id);
-    const b = (dem && dem.bilan) || {};
-    const opt = (v, cur) => `<option value="${v}"${String(cur ?? '') === String(v) ? ' selected' : ''}>${v === '' ? '—' : v}</option>`;
-    const scale = (name, label, hint) => `<div class="f"><label>${label}</label><select name="${name}">${['', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => opt(v, b[name])).join('')}</select><small>${hint}</small></div>`;
-    box.innerHTML = `<div class="panelhead"><div><span class="eyebrow">Semaine suivante</span><h2>Bilan de la semaine → proposition d’Hermes</h2><p>Hermes lit tes sorties dans ALLURE ; ajoute ici ce que la montre ne sait pas. Il répond par une proposition (PROGRESSER, RÉPÉTER ou ALLÉGER) qui s’affichera ici, à appliquer d’un clic.</p></div></div>
-      ${waiting ? `<p class="coachwait">⏳ Bilan envoyé le ${esc(fmtDate(dem.creeLe, { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}. Hermes prépare la semaine (quelques minutes) et te prévient sur Discord. <button class="btn" type="button" data-reload>Actualiser</button></p>` : ''}
-      ${last ? `<details class="presume"><summary>Dernière décision : ${esc(last.decision)} (semaine du ${esc(fmtDate(localDay(last.semaine), { day: 'numeric', month: 'short' }))})</summary><p>${esc(last.justification)}</p></details>` : ''}
-      <form class="form coachform">${scale('rpe', 'Effort moyen des sorties (RPE /10)', '3–4 = facile, conversation possible')}<div class="f"><label>Test de parole</label><select name="parole">${['', 'phrases complètes', 'phrases courtes', 'quelques mots'].map(v => opt(v, b.parole)).join('')}</select><small>Pendant les footings</small></div>
-      ${scale('douleur', 'Douleur max (/10)', '0 = aucune')}<div class="f"><label>Localisation de la douleur</label><input name="douleur_lieu" maxlength="120" value="${esc(b.douleur_lieu || '')}" placeholder="aucune"></div>
-      <div class="f"><label>Sommeil moyen (h)</label><input name="sommeil_h" type="number" min="3" max="12" step="0.5" value="${esc(b.sommeil_h ?? '')}"></div>${scale('sommeil_qualite', 'Qualité du sommeil (/10)', '')}
-      ${scale('fatigue', 'Fatigue (/10)', '')}${scale('stress', 'Stress (/10)', '')}
-      <div class="f"><label>Renforcement fait</label><select name="renfo">${['', 0, 1, 2].map(v => opt(v, b.renfo)).join('')}</select><small>séances cette semaine</small></div><div class="f"><label>Séances manquées</label><input name="manquees" maxlength="200" value="${esc(b.manquees || '')}" placeholder="aucune"></div>
-      <div class="f full"><label>Sensations pendant / après / le lendemain</label><textarea name="sensations" maxlength="800" rows="2">${esc(b.sensations || '')}</textarea></div>
-      <div class="f full"><label>Contraintes pour la semaine prochaine</label><textarea name="contraintes" maxlength="500" rows="2" placeholder="Jours disponibles, déplacement, fêtes…">${esc(b.contraintes || '')}</textarea></div>
-      <div class="fbtns"><button class="btn primary" type="submit">${waiting ? 'Renvoyer le bilan' : 'Envoyer le bilan à Hermes'}</button></div></form>
-      ${PROGRAM.point_etape ? `<details class="presume"><summary>Point d’étape actuel</summary>${pointEtapeHtml(PROGRAM.point_etape)}</details>` : ''}`;
-    const f = box.querySelector('form');
-    f.onsubmit = async e => {
-      e.preventDefault(); const fd = new FormData(f); const bilan = {};
-      for (const [k, v] of fd.entries()) { if (v === '') continue; bilan[k] = ['rpe', 'douleur', 'sommeil_h', 'sommeil_qualite', 'fatigue', 'stress', 'renfo'].includes(k) ? Number(v) : String(v); }
-      U.demande = { id: `d-${Date.now().toString(36)}`, creeLe: new Date().toISOString(), semaine: dayKey(monday(NOW)), bilan };
-      const ok = await pushUser('demande'); toast(ok ? 'Bilan envoyé : Hermes prépare la semaine suivante.' : 'Envoi impossible pour le moment.'); renderProgramme();
-    };
-    const rl = box.querySelector('[data-reload]'); if (rl) rl.onclick = async () => { await syncUser(); renderProgramme(); };
-  }
-  return box;
 }
 function cadreCard(c) {
   const list = xs => Array.isArray(xs) && xs.length ? `<ul>${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
@@ -1333,73 +1276,197 @@ function renderGarminPushCard(host, sessions, today) {
   });
   if (SERVER) getStatus().then(job => { showJob(job); if (job.state === 'running') follow().catch(error => { status.textContent = error.message; }); }).catch(() => {});
 }
+// ---------------------------------------------------------------------------- plan : détail d'une séance (déplié)
+const isRunSession = s => !['renfo', 'marche'].includes(s.type);
+const STATE_SHORT = { done: 'Faite', skipped: 'Passée', today: 'Aujourd’hui', missed: 'Manquée', upcoming: 'À venir' };
+// Structure de la séance dessinée : marche en gris, course en couleur, largeur proportionnelle aux minutes.
+function stepBar(s) {
+  const st = (Array.isArray(s.etapes) ? s.etapes : []).filter(x => num(x.minutes) > 0); if (st.length < 2) return '';
+  return `<div class="stepbar" aria-hidden="true">${st.map(x => { const walk = /marche|retour au calme|récup/i.test(x.label || ''); return `<span class="${walk ? 'walk' : 'run'}" style="flex:${num(x.minutes)};--c:var(--t-${sessionType(s)})"><b>${fr(x.minutes)} min</b><small>${esc(walk ? 'marche' : (x.label || 'course').replace(/^course\s*/i, 'course ').trim())}</small></span>`; }).join('')}</div>`;
+}
+function sessionBody(s) {
+  const run = s.activityId ? RUNS.find(a => a.id === s.activityId) : null; const target = sessionTarget(s);
+  const assoc = `<option value="">Pas de sortie associée</option>` + programCandidates(s).map(a => `<option value="${esc(a.id)}"${a.id === s.activityId ? ' selected' : ''}>${esc(fmtDate(a._d, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${fmtKm(a.distance_metres)} km · ${fmtDur(a.duree_secondes)}</option>`).join('');
+  const main = s.status === 'done'
+    ? `<button class="btn" type="button" data-action="toggle" data-id="${esc(s.id)}">Annuler « faite »</button>`
+    : s.status === 'skipped' ? `<button class="btn" type="button" data-action="unskip" data-id="${esc(s.id)}">Remettre au programme</button>`
+    : s.date > dayKey(NOW) ? `<span class="program-muted">${isRunSession(s) ? 'Ta sortie la validera toute seule.' : 'À cocher le jour J.'}</span><button class="btn" type="button" data-action="skip" data-id="${esc(s.id)}">Passer</button>`
+    : `<button class="btn primary" type="button" data-action="toggle" data-id="${esc(s.id)}">✓ ${isRunSession(s) ? 'C’est fait' : 'Séance faite'}</button><button class="btn" type="button" data-action="skip" data-id="${esc(s.id)}">Passer</button>`;
+  return `${stepBar(s)}${target ? `<p class="ptarget">${target}</p>` : ''}
+    ${Array.isArray(s.etapes) && s.etapes.length ? `<ol class="psteps">${s.etapes.map(x => `<li><b>${esc(x.label)}</b>${x.minutes ? ` <span>${fr(x.minutes)} min</span>` : ''}${x.detail ? ` — ${esc(x.detail)}` : ''}</li>`).join('')}</ol>` : ''}
+    ${s.notes ? `<p class="pnote">${esc(s.notes)}</p>` : ''}${s.pourquoi ? `<p class="pwhy"><b>Pourquoi :</b> ${esc(s.pourquoi)}</p>` : ''}
+    ${run ? `<a class="prun" href="#sortie/${esc(run.id)}">✓ ${fmtKm(run.distance_metres)} km en ${fmtDur(run.duree_secondes)} · ${fmtPace(run.allure_moyenne_sec_km, true)} ${verdictPill(run)} <span>Voir la sortie →</span></a>` : ''}
+    <div class="pactions">${main}</div>
+    <details class="pedit"><summary>Modifier la séance</summary><form class="form program-edit" data-id="${esc(s.id)}"><div class="f"><label>Date</label><input name="date" type="date" value="${esc(s.date)}" required></div><div class="f"><label>Durée (min)</label><input name="minutes" type="number" min="5" max="300" step="5" value="${s.minutes}" required></div><div class="f"><label>Séance</label><input name="title" maxlength="80" value="${esc(s.title)}" required></div><div class="f"><label>Sortie associée</label><select name="activityId">${assoc}</select></div><div class="f full"><label>Consigne</label><textarea name="notes" maxlength="800" rows="2">${esc(s.notes || '')}</textarea></div><div class="fbtns"><button class="btn primary" type="submit">Enregistrer</button><button class="btn danger" type="button" data-action="delete" data-id="${esc(s.id)}">Retirer la séance</button></div></form></details>`;
+}
+const whenTxt = s => { const d = Math.round((startOfDay(localDay(s.date)) - startOfDay(NOW)) / DAY); return d === 0 ? 'aujourd’hui' : d === 1 ? 'demain' : fmtDate(localDay(s.date), { weekday: 'long', day: 'numeric', month: 'long' }); };
+
+// ---------------------------------------------------------------------------- plan : où en est la semaine (séances → bilan → Hermes → appliquer)
+function flowState(sorted, today) {
+  const wk = dayKey(monday(NOW)), nextWk = dayKey(addDays(monday(NOW), 7));
+  const week = sorted.filter(s => s.date >= wk && s.date < nextWk && s.status !== 'skipped');
+  const done = week.filter(s => s.status === 'done').length;
+  const left = week.filter(s => s.status === 'planned' && s.date >= today).length;
+  const dem = isObj(U.demande) && U.demande.semaine === wk ? U.demande : null;
+  const prop = isObj(U.proposition) ? U.proposition : null; const propNext = prop && prop.semaine?.debut === nextWk ? prop : null;
+  const nextReady = sorted.some(s => s.date >= nextWk) || propNext?.statut === 'appliquee';
+  const endOfWeek = NOW.getDay() === 0 || NOW.getDay() >= 5;
+  if (propNext?.statut === 'proposee') return { step: 3, week, done, title: 'Hermes a préparé ta semaine prochaine', text: `Décision : ${propNext.decision || '—'}. Relis-la, puis applique-la d’un clic.`, cta: ['Voir la proposition', 'coachProp'] };
+  if (nextReady) return { step: 4, week, done, title: 'Semaine prochaine prête ✓', text: left ? `Il te reste ${left} séance${left > 1 ? 's' : ''} cette semaine.` : 'Tout est en place. Profite de ta récupération.' };
+  if (dem && (!prop || prop.demandeId !== dem.id)) return { step: 2, week, done, wait: true, title: 'Hermes prépare ta semaine…', text: `Bilan envoyé ${fmtDate(dem.creeLe, { weekday: 'long', hour: '2-digit', minute: '2-digit' })}. Il te prévient sur Discord, en général en quelques minutes.`, cta: ['Actualiser', 'reload'] };
+  if (!left || endOfWeek) return { step: 1, week, done, title: 'C’est l’heure du bilan', text: 'Deux minutes pour dire à Hermes comment s’est passée ta semaine : il prépare la suivante.', cta: ['Faire mon bilan', 'bilan'] };
+  return { step: 0, week, done, title: `${left} séance${left > 1 ? 's' : ''} à faire cette semaine`, text: 'Le bilan s’ouvre en fin de semaine (vendredi), ou dès que toutes tes séances sont passées.' };
+}
+function flowCard(f) {
+  const steps = ['Séances', 'Bilan', 'Hermes propose', 'Appliquer'];
+  const card = el('section', { class: `card flowcard${f.wait ? ' is-wait' : ''}`, 'aria-label': 'Où en est ta semaine' });
+  card.innerHTML = `<ol class="flow">${steps.map((l, i) => `<li class="${i < f.step ? 'ok' : i === f.step ? 'now' : ''}"><i>${i < f.step ? '✓' : i + 1}</i><span>${l}</span></li>`).join('')}</ol>
+    <div class="flowmain"><div><h2>${esc(f.title)}</h2><p>${esc(f.text)}</p>${f.week.length ? `<div class="flowcount"><div class="program-progress"><i style="width:${Math.round(f.done / f.week.length * 100)}%"></i></div><span>${f.done}/${f.week.length} séance${f.week.length > 1 ? 's' : ''} faite${f.done > 1 ? 's' : ''} cette semaine</span></div>` : ''}</div>${f.cta ? `<button class="btn primary" type="button" data-flow="${f.cta[1]}">${esc(f.cta[0])}</button>` : ''}</div>`;
+  const b = card.querySelector('[data-flow]');
+  if (b) b.onclick = async () => {
+    const t = b.dataset.flow;
+    if (t === 'reload') { b.disabled = true; await syncUser(); renderProgramme(); return; }
+    const target = $(t); if (!target) return; if (target.tagName === 'DETAILS') target.open = true;
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  return card;
+}
+
+// ---------------------------------------------------------------------------- plan : la séance à faire maintenant
+function focusCard(sorted, today) {
+  const todays = sorted.filter(s => s.date === today && s.status === 'planned');
+  const doneToday = sorted.filter(s => s.date === today && s.status === 'done');
+  const next = sorted.find(s => s.date > today && s.status === 'planned');
+  const s = todays[0] || next; if (!s) return null;
+  const isToday = s.date === today;
+  const card = el('section', { class: `card focuscard${isToday ? ' is-today' : ''}` });
+  const lead = isToday ? 'À faire aujourd’hui' : `${doneToday.length ? 'Séance du jour faite ✓ · ' : 'Repos aujourd’hui · '}prochaine séance ${whenTxt(s)}`;
+  card.innerHTML = `<div class="eyebrow">${esc(cap(lead))}</div><h2><i class="dot t-${sessionType(s)}"></i>${esc(s.title)}</h2><div class="focusmeta">${sessionSize(s)} · ${esc(P_TYPES[sessionType(s)])}</div>${sessionBody(s)}${todays.length > 1 ? `<p class="program-muted">Aussi aujourd’hui : ${todays.slice(1).map(x => esc(x.title)).join(', ')} (voir la semaine ci-dessous).</p>` : ''}`;
+  return card;
+}
+
+// ---------------------------------------------------------------------------- plan : la semaine en liste dépliable
+function weekList(sorted, today) {
+  const thisKey = dayKey(monday(NOW)); const weekKey = s => dayKey(monday(localDay(s.date)));
+  const known = new Set([thisKey]);
+  for (const w of PROGRAM.semaines || []) if (validDayKey(w.debut)) known.add(dayKey(monday(localDay(w.debut))));
+  for (const s of sorted) if (validDayKey(s.date)) known.add(weekKey(s));
+  const keys = [...known].sort(); if (!keys.includes(selectedProgramWeek)) selectedProgramWeek = thisKey;
+  const idx = keys.indexOf(selectedProgramWeek), start = localDay(selectedProgramWeek);
+  const ss = sorted.filter(s => weekKey(s) === selectedProgramWeek); const theme = (PROGRAM.semaines || []).find(w => w.debut === selectedProgramWeek) || {};
+  const card = el('section', { class: 'card panel weeklist', 'aria-label': 'Séances de la semaine' });
+  const rel = selectedProgramWeek === thisKey ? 'Cette semaine' : selectedProgramWeek > thisKey ? 'Semaine prochaine' : 'Semaine passée';
+  let rows = '';
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(start, i), k = dayKey(d), daySs = ss.filter(s => s.date === k);
+    const linked = new Set(daySs.map(s => s.activityId).filter(Boolean)); const extra = RUNS.filter(a => dayKey(a._d) === k && !linked.has(a.id));
+    const lbl = `<span class="dlbl"><small>${esc(fmtDate(d, { weekday: 'short' }).replace('.', ''))}</small><b>${d.getDate()}</b></span>`;
+    const isT = k === today ? ' is-today' : '';
+    if (!daySs.length && !extra.length) { rows += `<div class="dayrow rest${isT}">${lbl}<span class="dmain"><small>Repos</small></span></div>`; continue; }
+    daySs.forEach((s, j) => { const st = sessionState(s); rows += `<details class="dayrow st-${st}${isT}"${k === today && st !== 'done' ? ' open' : ''}><summary>${j ? '<span class="dlbl"></span>' : lbl}<span class="dmain"><i class="dot t-${sessionType(s)}"></i><b>${esc(s.title)}</b><small>${sessionSize(s)}</small></span><span class="pstate">${STATE_SHORT[st]}</span></summary><div class="dbody">${sessionBody(s)}</div></details>`; });
+    extra.forEach((a, j) => { rows += `<a class="dayrow extra${isT}" href="#sortie/${esc(a.id)}">${daySs.length || j ? '<span class="dlbl"></span>' : lbl}<span class="dmain"><i class="dot t-autre"></i><b>Sortie hors programme</b><small>${fmtKm(a.distance_metres)} km · ${fmtDur(a.duree_secondes)}</small></span><span class="pstate">Faite</span></a>`; });
+  }
+  card.innerHTML = `<div class="weekhead"><button class="iconnav" type="button" data-week-nav="prev" aria-label="Semaine précédente"${idx <= 0 ? ' disabled' : ''}>‹</button><div><div class="eyebrow">${rel}</div><h2>${esc(fmtDate(start, { day: 'numeric', month: 'short' }))} – ${esc(fmtDate(addDays(start, 6), { day: 'numeric', month: 'short' }))}${theme.theme ? ` · ${esc(theme.theme)}` : ''}</h2></div><button class="iconnav" type="button" data-week-nav="next" aria-label="Semaine suivante"${idx >= keys.length - 1 ? ' disabled' : ''}>›</button></div>
+    ${theme.note ? `<details class="presume weeknote"><summary>Consigne de la semaine</summary><p>${esc(theme.note)}</p></details>` : ''}
+    <div class="days">${rows}</div>${PROGRAM.mode === 'hebdomadaire' && !ss.length ? '<p class="week-empty">Pas encore de séance pour cette semaine : elle arrive après ton bilan.</p>' : ''}`;
+  card.querySelectorAll('[data-week-nav]').forEach(b => b.onclick = () => { const n = idx + (b.dataset.weekNav === 'next' ? 1 : -1); if (n >= 0 && n < keys.length) { selectedProgramWeek = keys[n]; renderProgramme(); } });
+  return card;
+}
+
+// ---------------------------------------------------------------------------- plan : proposition d'Hermes
+function proposalCard(prop) {
+  const box = el('div', { class: 'card panel coachcard', id: 'coachProp' }); const wd = localDay(prop.semaine.debut);
+  box.innerHTML = `<div class="panelhead"><div><span class="eyebrow">Proposition d’Hermes · ${esc(fmtDate(prop.creeLe, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span><h2>Semaine du ${esc(fmtDate(wd, { day: 'numeric', month: 'long' }))}${prop.semaine.theme ? ` · ${esc(prop.semaine.theme)}` : ''}</h2></div><span class="pdecision d-${esc((prop.decision || '').normalize('NFD').replace(/[^A-Za-z]/g, '').toLowerCase())}">${esc(prop.decision)}</span></div>
+    <p><b>Pourquoi :</b> ${esc(prop.justification)}</p>${prop.semaine.note ? `<p class="program-muted">${esc(prop.semaine.note)}</p>` : ''}
+    ${proposalTable(prop.sessions)}
+    <div class="fbtns applybar"><button class="btn primary" type="button" data-accept>✓ Appliquer cette semaine</button><span class="program-muted">Pour changer quelque chose : réponds à Hermes sur Discord.</span></div>
+    <details class="presume"><summary>Bilan de la semaine écoulée</summary><p>${esc(prop.bilan)}</p></details>
+    <details class="presume"><summary>Point d’étape</summary>${pointEtapeHtml(prop.point_etape)}</details>
+    ${(prop.avertissements || []).length ? `<p class="program-muted">⚠️ ${prop.avertissements.map(esc).join(' · ')}</p>` : ''}`;
+  box.querySelector('[data-accept]').onclick = e => acceptProposal(e.currentTarget, prop);
+  return box;
+}
+
+// ---------------------------------------------------------------------------- plan : bilan de la semaine (touches, pré-rempli)
+function bilanCard(flow) {
+  const wk = dayKey(monday(NOW)); const dem = isObj(U.demande) && U.demande.id ? U.demande : null;
+  const last = (PROGRAM.bilans || []).slice(-1)[0];
+  // Pré-remplissage : ce que la montre et le plan savent déjà. Le bilan déjà envoyé cette semaine fait foi.
+  const pre = {}; const hints = {};
+  const weekRuns = RUNS.filter(a => a._d >= monday(NOW)); const rpes = weekRuns.map(a => num(noteOf(a)?.rpe)).filter(Boolean);
+  if (rpes.length) { pre.rpe = Math.round(mean(rpes)); hints.rpe = `moyenne de tes ${rpes.length} sortie${rpes.length > 1 ? 's' : ''} notée${rpes.length > 1 ? 's' : ''}`; }
+  const nights = healthDays(7).map(d => d.v.sommeil?.sommeil_secondes).filter(Number.isFinite);
+  if (nights.length >= 3) { pre.sommeil_h = Math.round(mean(nights) / 1800) / 2; hints.sommeil_h = `d’après ta montre (${nights.length} nuits)`; }
+  const wkSessions = PROGRAM.sessions.filter(s => s.date >= wk && s.date < dayKey(addDays(monday(NOW), 7)));
+  const renfoDone = wkSessions.filter(s => s.type === 'renfo' && s.status === 'done').length;
+  if (wkSessions.some(s => s.type === 'renfo')) { pre.renfo = Math.min(2, renfoDone); hints.renfo = 'd’après ton plan'; }
+  const missed = wkSessions.filter(s => sessionState(s) === 'missed');
+  pre.manquees = missed.length ? missed.map(s => `${fmtDate(localDay(s.date), { weekday: 'long' })} : ${s.title}`).join(', ') : 'aucune';
+  const sent = dem && dem.semaine === wk; const b = sent ? (dem.bilan || {}) : pre; if (sent) for (const k of Object.keys(hints)) delete hints[k];
+  const chips = (name, vals, labels) => `<div class="chips" data-name="${name}">${vals.map((v, i) => `<button type="button" data-v="${v}" class="${String(b[name] ?? '') === String(v) ? 'on' : ''}">${labels ? labels[i] : v}</button>`).join('')}</div><input type="hidden" name="${name}" value="${esc(b[name] ?? '')}">`;
+  const scale = (name, label, lo, hi) => `<div class="q"><label>${label}</label>${chips(name, Array.from({ length: hi - lo + 1 }, (_, i) => lo + i))}<div class="scalelbl"><span>${name === 'douleur' ? 'aucune' : 'faible'}</span><span>${name === 'rpe' ? 'à fond' : 'forte'}</span></div>${hints[name] ? `<small class="prefill">Pré-rempli ${hints[name]}</small>` : ''}</div>`;
+  const d = el('details', { class: 'card panel bilancard', id: 'bilan' }); if (flow && (flow.step === 1 || flow.step === 2)) d.open = true;
+  d.innerHTML = `<summary><div><div class="eyebrow">Bilan de la semaine</div><h2>${sent ? 'Bilan envoyé ✓' : 'Raconte ta semaine à Hermes'}</h2><p>${sent ? 'Tu peux le corriger et le renvoyer si besoin.' : 'Il lit déjà tes sorties ; dis-lui ce que la montre ne sait pas. Ce qui est pré-rempli peut être changé.'}</p></div></summary>
+    <form class="bilanform">
+      <fieldset><legend>Tes sorties</legend>
+        ${scale('rpe', 'Effort moyen', 1, 10)}
+        <div class="q"><label>En footing, tu pouvais parler…</label>${chips('parole', ['phrases complètes', 'phrases courtes', 'quelques mots'], ['en phrases complètes', 'en phrases courtes', 'quelques mots'])}</div>
+        <div class="q"><label>Renforcement fait cette semaine</label>${chips('renfo', [0, 1, 2], ['aucun', '1 fois', '2 fois'])}${hints.renfo ? `<small class="prefill">Pré-rempli ${hints.renfo}</small>` : ''}</div>
+        <div class="q"><label for="b_manq">Séances manquées</label><input id="b_manq" name="manquees" maxlength="200" value="${esc(b.manquees || '')}"></div>
+      </fieldset>
+      <fieldset><legend>Ton corps</legend>
+        ${scale('douleur', 'Douleur la plus forte', 0, 10)}
+        <div class="q"><label for="b_lieu">Où ?</label><input id="b_lieu" name="douleur_lieu" maxlength="120" value="${esc(b.douleur_lieu || '')}" placeholder="genou, mollet… (laisser vide si aucune)"></div>
+        <div class="q"><label for="b_sh">Sommeil moyen (heures)</label><input id="b_sh" name="sommeil_h" type="number" inputmode="decimal" min="3" max="12" step="0.5" value="${esc(b.sommeil_h ?? '')}">${hints.sommeil_h ? `<small class="prefill">Pré-rempli ${hints.sommeil_h}</small>` : ''}</div>
+        ${scale('sommeil_qualite', 'Qualité du sommeil', 1, 10)}${scale('fatigue', 'Fatigue', 1, 10)}${scale('stress', 'Stress', 1, 10)}
+      </fieldset>
+      <fieldset><legend>En mots</legend>
+        <div class="q"><label for="b_sens">Sensations pendant, après, le lendemain</label><textarea id="b_sens" name="sensations" maxlength="800" rows="2" placeholder="jambes lourdes, bien dormi, point de côté…">${esc(b.sensations || '')}</textarea></div>
+        <div class="q"><label for="b_contr">Contraintes pour la semaine prochaine</label><textarea id="b_contr" name="contraintes" maxlength="500" rows="2" placeholder="jours disponibles, déplacement, fêtes…">${esc(b.contraintes || '')}</textarea></div>
+      </fieldset>
+      <div class="fbtns"><button class="btn primary" type="submit">${sent ? 'Renvoyer le bilan' : 'Envoyer à Hermes'}</button>${last ? `<span class="program-muted">Dernière décision : ${esc(last.decision)} (semaine du ${esc(fmtDate(localDay(last.semaine), { day: 'numeric', month: 'short' }))})</span>` : ''}</div>
+    </form>`;
+  d.querySelectorAll('.chips').forEach(g => g.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-v]'); if (!btn) return; const input = g.nextElementSibling; const on = !btn.classList.contains('on');
+    g.querySelectorAll('button').forEach(x => x.classList.remove('on')); if (on) btn.classList.add('on'); input.value = on ? btn.dataset.v : '';
+  }));
+  const f = d.querySelector('form');
+  f.onsubmit = async e => {
+    e.preventDefault(); const fd = new FormData(f); const bilan = {};
+    for (const [k, v] of fd.entries()) { if (v === '') continue; bilan[k] = ['rpe', 'douleur', 'sommeil_h', 'sommeil_qualite', 'fatigue', 'stress', 'renfo'].includes(k) ? Number(v) : String(v); }
+    if (!bilan.douleur) delete bilan.douleur_lieu;
+    U.demande = { id: `d-${Date.now().toString(36)}`, creeLe: new Date().toISOString(), semaine: wk, bilan };
+    const ok = await pushUser('demande'); toast(ok ? 'Bilan envoyé : Hermes prépare la semaine suivante.' : 'Envoi impossible pour le moment.'); renderProgramme(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  return d;
+}
+
+// ---------------------------------------------------------------------------- plan : page
+function moreCard(title, sub, content) { const d = el('details', { class: 'card panel more' }); d.innerHTML = `<summary><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</summary>`; d.append(content); return d; }
 function renderProgramme() {
   const host = $('programmePanel'); host.innerHTML = '';
   if (!PROGRAM) { host.append(hermesCard(false), quickStartCard()); return; }
   const today = dayKey(NOW); const sorted = PROGRAM.sessions.slice().sort((a, b) => a.date.localeCompare(b.date));
   if (!sorted.length && !(PROGRAM.semaines || []).length) { host.append(hermesCard(false), quickStartCard()); return; }
-  const weekStarts = (PROGRAM.semaines || []).map(w => w.debut).filter(validDayKey).concat(sorted.map(s => s.date).filter(validDayKey)).sort();
-  const start = localDay(PROGRAM.startDate || sorted[0]?.date || weekStarts[0] || today), end = localDay(sorted[sorted.length - 1]?.date || weekStarts[weekStarts.length - 1] || dayKey(NOW));
-  const totalWeeks = Math.max(1, Math.round((monday(end) - monday(start)) / (7 * DAY)) + 1), curWeek = clamp(Math.round((monday(NOW) - monday(start)) / (7 * DAY)) + 1, 1, totalWeeks);
-  const done = sorted.filter(s => s.status === 'done').length; const due = sorted.filter(s => s.date <= today && s.status !== 'skipped'), doneDue = due.filter(s => s.status === 'done').length;
-  const weekKey = s => dayKey(monday(localDay(s.date)));
-  const theme = k => (PROGRAM.semaines || []).find(w => w.debut === k) || {};
-  // --- en-tête
-  const top = el('div', { class: 'planhead' }); host.append(top);
-  top.append(el('div', { class: 'card panel program-summary', html: `<div class="program-summary-top"><div><div class="eyebrow">${PROGRAM.auteur === 'hermes' ? 'Conçu avec Hermes' : 'Programme'} · semaine ${curWeek}${PROGRAM.mode === 'hebdomadaire' ? ' · une semaine à la fois' : ` sur ${totalWeeks}`}</div><h2>${esc(PROGRAM.titre || 'Mon programme')}</h2>${PROGRAM.objectif ? `<p>${esc(PROGRAM.objectif)}</p>` : ''}</div><div class="program-count"><b>${due.length ? Math.round(doneDue / due.length * 100) + ' %' : '—'}</b><span>des séances prévues<br>jusqu’ici sont faites</span></div></div><div class="program-progress"><i style="width:${sorted.length ? Math.round(done / sorted.length * 100) : 0}%"></i></div><div class="program-muted">${done} séance${done > 1 ? 's' : ''} faite${done > 1 ? 's' : ''} sur ${sorted.length} · du ${fmtDate(start, { day: 'numeric', month: 'long' })} au ${fmtDate(end, { day: 'numeric', month: 'long', year: 'numeric' })}${PROGRAM.maj ? ` · mis à jour le ${fmtDate(PROGRAM.maj, { day: 'numeric', month: 'short' })}` : ''}</div>${PROGRAM.resume ? `<details class="presume"><summary>La logique du plan</summary><p>${esc(PROGRAM.resume)}</p></details>` : ''}` }));
-  renderGarminPushCard(top, sorted, today);
-  const coachFirst = (PROGRAM.mode === 'hebdomadaire' || PROGRAM.cadre) && pendingProposal();
-  if (coachFirst) host.append(coachCard());
-  // --- navigation hebdomadaire : uniquement les semaines réellement présentes,
-  // plus la semaine courante (qui peut rester vide en mode adaptatif).
-  const thisKey = dayKey(monday(NOW));
-  const knownWeeks = new Set([thisKey]);
-  for (const w of PROGRAM.semaines || []) if (validDayKey(w.debut)) knownWeeks.add(dayKey(monday(localDay(w.debut))));
-  for (const s of sorted) if (validDayKey(s.date)) knownWeeks.add(dayKey(monday(localDay(s.date))));
-  const weekKeys = [...knownWeeks].sort();
-  if (!weekKeys.includes(selectedProgramWeek)) selectedProgramWeek = thisKey;
-  const selectedIndex = weekKeys.indexOf(selectedProgramWeek);
-  const selectedStart = localDay(selectedProgramWeek), selectedEnd = addDays(selectedStart, 6);
-  const selectedSessions = sorted.filter(s => weekKey(s) === selectedProgramWeek);
-  const selectedTheme = theme(selectedProgramWeek);
-  const weekLabel = `Semaine du ${fmtDate(selectedStart, { day: 'numeric', month: 'long' })} au ${fmtDate(selectedEnd, { day: 'numeric', month: 'long', year: 'numeric' })}`;
-  const weekDone = selectedSessions.filter(s => s.status === 'done').length;
-  const weekMissed = selectedSessions.filter(s => sessionState(s) === 'missed').length;
-  const weekUpcoming = selectedSessions.filter(s => ['today', 'upcoming'].includes(sessionState(s))).length;
-  const weekSkipped = selectedSessions.filter(s => s.status === 'skipped').length;
-  const strip = el('section', { class: 'card panel weekstrip', 'aria-label': 'Programme de la semaine' });
-  strip.innerHTML = `<div class="week-nav"><button class="btn" type="button" data-week-nav="prev" aria-label="Semaine précédente"${selectedIndex <= 0 ? ' disabled' : ''}>← <span>Précédente</span></button><div class="week-heading"><span class="eyebrow">${selectedProgramWeek === thisKey ? 'Semaine courante' : 'Programme enregistré'}</span><h2>${esc(weekLabel)}</h2>${selectedTheme.theme ? `<p>${esc(selectedTheme.theme)}</p>` : ''}</div><button class="btn" type="button" data-week-nav="next" aria-label="Semaine suivante"${selectedIndex >= weekKeys.length - 1 ? ' disabled' : ''}><span>Suivante</span> →</button></div>
-    ${selectedTheme.note ? `<p class="week-note">${esc(selectedTheme.note)}</p>` : ''}
-    <div class="week-status-summary" aria-label="Bilan de la semaine"><span class="status-done">${weekDone} réalisée${weekDone === 1 ? '' : 's'}</span><span class="status-missed">${weekMissed} manquée${weekMissed === 1 ? '' : 's'}</span><span class="status-upcoming">${weekUpcoming} prévue${weekUpcoming === 1 ? '' : 's'} / à venir</span>${weekSkipped ? `<span class="status-skipped">${weekSkipped} passée${weekSkipped === 1 ? '' : 's'} volontairement</span>` : ''}</div>
-    ${PROGRAM.mode === 'hebdomadaire' && !selectedSessions.length ? '<p class="week-empty">Aucune séance enregistrée pour cette semaine. Aucune semaine future n’est générée automatiquement.</p>' : ''}`;
-  const daysGrid = el('div', { class: 'week-days' });
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(selectedStart, i), k = dayKey(d), sessions = selectedSessions.filter(s => s.date === k);
-    const runs = RUNS.filter(a => dayKey(a._d) === k);
-    const linked = new Set(sessions.map(s => s.activityId).filter(Boolean));
-    const extraRuns = runs.filter(a => !linked.has(a.id));
-    const day = el('section', { class: `week-day${k === dayKey(NOW) ? ' is-today' : ''}`, 'aria-label': fmtDate(d, { weekday: 'long', day: 'numeric', month: 'long' }) });
-    const header = el('header'); header.append(el('span', {}, cap(fmtDate(d, { weekday: 'long' }))), el('b', {}, String(d.getDate()))); day.append(header);
-    const content = el('div', { class: 'week-day-content' });
-    for (const s of sessions) { const card = sessionCard(s); card.classList.add('week-day-session'); content.append(card); }
-    for (const a of extraRuns) content.append(el('a', { class: 'week-entry-run week-extra-run', href: `#sortie/${encodeURIComponent(a.id)}` }, `Sortie réalisée hors séance · ${fmtKm(a.distance_metres)} km · ${fmtDur(a.duree_secondes)}`));
-    if (!sessions.length && !extraRuns.length) content.append(el('p', { class: 'week-rest' }, 'Repos · aucune séance prévue'));
-    day.append(content); daysGrid.append(day);
-  }
-  strip.append(daysGrid);
-  host.append(strip);
-  strip.querySelectorAll('[data-week-nav]').forEach(button => button.addEventListener('click', () => {
-    const nextIndex = selectedIndex + (button.dataset.weekNav === 'next' ? 1 : -1);
-    if (nextIndex >= 0 && nextIndex < weekKeys.length) { selectedProgramWeek = weekKeys[nextIndex]; renderProgramme(); }
-  }));
-  // --- mode hebdomadaire : bilan → proposition d'Hermes → application
-  if ((PROGRAM.mode === 'hebdomadaire' || PROGRAM.cadre) && !coachFirst) host.append(coachCard());
-  if (PROGRAM.cadre) host.append(cadreCard(PROGRAM.cadre));
-  host.append(hermesCard(true));
-  // --- outils manuels
-  const tools = el('details', { class: 'card panel ptools' });
-  tools.innerHTML = `<summary>Outils manuels : ajouter une séance, sauvegarder, supprimer</summary>`;
+  const weekly = PROGRAM.mode === 'hebdomadaire' || !!PROGRAM.cadre;
+  const flow = weekly ? flowState(sorted, today) : null;
+  if (flow) host.append(flowCard(flow));
+  const prop = pendingProposal(); if (prop && weekly) host.append(proposalCard(prop));
+  const focus = focusCard(sorted, today); if (focus) host.append(focus);
+  host.append(weekList(sorted, today));
+  if (weekly && !prop) host.append(bilanCard(flow));
+  // --- le secondaire, replié
+  const more = el('div', { class: 'moregroup' }); host.append(more);
+  more.append(el('h3', { class: 'moretitle' }, 'Plus d’options'));
+  const done = sorted.filter(s => s.status === 'done').length;
+  const summary = el('div', { html: `${PROGRAM.objectif ? `<p>${esc(PROGRAM.objectif)}</p>` : ''}<div class="program-progress"><i style="width:${sorted.length ? Math.round(done / sorted.length * 100) : 0}%"></i></div><p class="program-muted">${done} séance${done > 1 ? 's' : ''} faite${done > 1 ? 's' : ''} sur ${sorted.length} depuis le ${fmtDate(localDay(PROGRAM.startDate || sorted[0].date), { day: 'numeric', month: 'long' })}${PROGRAM.maj ? ` · mis à jour le ${fmtDate(PROGRAM.maj, { day: 'numeric', month: 'short' })}` : ''}.</p>${PROGRAM.resume ? `<p>${esc(PROGRAM.resume)}</p>` : ''}${PROGRAM.point_etape ? `<h3 class="psub">Point d’étape</h3>${pointEtapeHtml(PROGRAM.point_etape)}` : ''}` });
+  more.append(moreCard(esc(PROGRAM.titre || 'Mon programme'), PROGRAM.auteur === 'hermes' ? 'conçu avec Hermes' : '', summary));
+  const garmin = el('div'); renderGarminPushCard(garmin, sorted, today);
+  more.append(moreCard('Envoyer mes séances sur la montre', `compte Garmin de ${esc(PROFILE.nom || PROFILE.id || 'ce profil')}`, garmin));
+  if (PROGRAM.cadre) { const c = cadreCard(PROGRAM.cadre); c.classList.remove('card', 'panel'); c.open = true; more.append(moreCard('Les règles du programme', 'ce que suit Hermes', c)); }
+  const h = hermesCard(true); h.classList.remove('card', 'panel'); more.append(moreCard('Parler à Hermes', 'phrases toutes prêtes à copier', h));
   const addForm = el('form', { class: 'form', html: `<div class="f"><label>Date</label><input type="date" name="date" value="${dayKey(addDays(NOW, 1))}" required></div><div class="f"><label>Type de séance</label><select name="kind">${Object.entries(P_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div><div class="f"><label>Durée (min)</label><input type="number" name="minutes" min="5" max="300" step="5" value="30" required></div><div class="f"><label>Consigne</label><input name="notes" maxlength="800" placeholder="Facile, conversation possible"></div><div class="fbtns"><button class="btn primary" type="submit">Ajouter au programme</button><button class="btn" id="programExport" type="button">Exporter une sauvegarde</button><button class="btn" id="programImportButton" type="button">Importer</button><input id="programImportFile" type="file" accept="application/json,.json" hidden><button class="btn danger" id="programDelete" type="button">Supprimer le programme</button></div>` });
+  more.append(moreCard('Outils manuels', 'ajouter une séance, sauvegarder, supprimer', addForm));
   addForm.onsubmit = e => {
     e.preventDefault(); const fd = new FormData(addForm), date = fd.get('date'), minutes = Number(fd.get('minutes'));
     if (!validDayKey(date) || !Number.isFinite(minutes) || minutes < 5 || minutes > 300) return toast('Vérifie la date et la durée.');
@@ -1407,12 +1474,11 @@ function renderProgramme() {
     PROGRAM.sessions.push({ id: `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, date, minutes, type: kind, title: P_TYPES[kind] || 'Séance', notes: String(fd.get('notes') || '').slice(0, 800), status: 'planned', activityId: null });
     saveProgram(PROGRAM); toast('Séance ajoutée.'); renderProgramme();
   };
-  tools.append(addForm); host.append(tools);
   $('programExport').onclick = () => { const blob = new Blob([JSON.stringify({ schema: 'allure-programme', version: 1, exportedAt: new Date().toISOString(), program: PROGRAM }, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob), a = el('a', { href: url, download: 'allure-programme.json' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); toast('Sauvegarde du programme exportée.'); };
   $('programImportButton').onclick = () => $('programImportFile').click();
   $('programImportFile').onchange = e => importProgramBackup(e.currentTarget);
   $('programDelete').onclick = () => { if (confirm('Supprimer ce programme ? Une sauvegarde exportée ne sera pas effacée.')) { saveProgram({}); renderProgramme(); toast('Programme supprimé.'); } };
-  // --- actions sur les séances
+  // --- actions sur les séances (carte du jour et liste de la semaine)
   host.querySelectorAll('.program-edit').forEach(form => form.onsubmit = e => {
     e.preventDefault(); const s = PROGRAM.sessions.find(x => x.id === form.dataset.id); if (!s) return;
     const fd = new FormData(form), date = fd.get('date'), minutes = Number(fd.get('minutes'));
@@ -1424,8 +1490,9 @@ function renderProgramme() {
   host.querySelectorAll('button[data-action]').forEach(b => b.onclick = () => {
     const s = PROGRAM.sessions.find(x => x.id === b.dataset.id); if (!s) return;
     if (b.dataset.action === 'delete') { if (!confirm('Retirer cette séance du programme ?')) return; PROGRAM.sessions = PROGRAM.sessions.filter(x => x.id !== s.id); }
-    else if (b.dataset.action === 'skip') { s.status = 'skipped'; s.activityId = null; }
-    else if (b.dataset.action === 'toggle') { s.status = s.status === 'done' ? 'planned' : 'done'; if (s.status !== 'done') s.activityId = null; }
+    else if (b.dataset.action === 'skip') { s.status = 'skipped'; s.activityId = null; toast('Séance passée : pas de rattrapage, c’est la règle.'); }
+    else if (b.dataset.action === 'unskip') { s.status = 'planned'; }
+    else if (b.dataset.action === 'toggle') { s.status = s.status === 'done' ? 'planned' : 'done'; if (s.status !== 'done') s.activityId = null; else toast('Bravo, séance validée ✓'); }
     saveProgram(PROGRAM); renderProgramme();
   });
 }

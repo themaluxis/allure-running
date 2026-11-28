@@ -652,3 +652,125 @@ tr.link:hover td, tbody tr:hover td { background: var(--card-2); }
   .pactions .btn { min-height: 34px; }
   .seg button { padding: 8px 12px; }
 }
+
+/* ------------------------------------------------------------------ plan v2 : étapes, séance du jour, semaine, bilan */
+.flowcard { padding: 18px 22px 20px; display: grid; gap: 16px; }
+.flowcard.is-wait { background: radial-gradient(100% 140% at 100% 0%, var(--warn-soft), transparent 60%), var(--card); }
+.flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; counter-reset: f; }
+.flow li { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--faint); position: relative; padding-bottom: 10px; border-bottom: 3px solid var(--card-3); min-width: 0; }
+.flow li i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 800; background: var(--card-3); color: var(--muted); flex: none; }
+.flow li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flow li.ok { color: var(--ink-2); border-color: var(--good); }
+.flow li.ok i { background: var(--good); color: #0b0b0f; }
+.flow li.now { color: var(--ink); border-color: var(--accent); }
+.flow li.now i { background: var(--accent-strong); color: #fff; box-shadow: 0 0 0 4px var(--accent-soft); }
+.flowmain { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.flowmain > div { flex: 1 1 320px; min-width: 0; }
+.flowmain h2 { margin: 0 0 4px; font-size: 20px; letter-spacing: -.02em; }
+.flowmain p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.flowcount { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+.flowcount .program-progress { margin: 0; flex: 0 1 220px; }
+
+.focuscard { padding: 22px 24px; display: grid; gap: 12px; }
+.focuscard.is-today { border-color: var(--accent-line); background: radial-gradient(110% 130% at 100% 0%, var(--accent-soft), transparent 55%), var(--card); }
+.focuscard h2 { margin: 0; font-size: clamp(21px, 2.4vw, 26px); letter-spacing: -.025em; display: flex; align-items: center; }
+.focuscard h2 .dot { width: 12px; height: 12px; margin-right: 10px; }
+.focusmeta { color: var(--muted); font-size: 13.5px; margin-top: -6px; }
+.focuscard .pactions .btn { min-height: 42px; padding: 9px 18px; font-size: 14px; }
+.focuscard .ptarget { display: inline-flex; }
+
+.stepbar { display: flex; gap: 3px; height: 46px; border-radius: 12px; overflow: hidden; }
+.stepbar span { display: flex; flex-direction: column; justify-content: center; padding: 0 8px; min-width: 0; overflow: hidden; }
+.stepbar span.walk { background: var(--card-3); color: var(--ink-2); }
+.stepbar span.run { background: color-mix(in srgb, var(--c) 82%, transparent); color: #0b0b0f; }
+.stepbar b { font-size: 13px; font-weight: 750; white-space: nowrap; }
+.stepbar small { font-size: 10.5px; font-weight: 600; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.weeklist { padding: 16px 18px; }
+.weekhead { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; text-align: center; margin-bottom: 10px; }
+.weekhead h2 { margin: 2px 0 0; font-size: 16px; letter-spacing: -.01em; }
+.iconnav { width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--card-2); font-size: 20px; line-height: 1; padding: 0; color: var(--ink); }
+.iconnav:disabled { opacity: .3; cursor: default; }
+.weeknote { text-align: center; margin: 0 0 10px; }
+.weeknote p { text-align: left; }
+.days { display: grid; gap: 4px; }
+.dayrow { border-radius: 13px; background: var(--card-2); border: 1px solid transparent; text-decoration: none; color: inherit; }
+.dayrow > summary, .dayrow.rest, .dayrow.extra { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 12px; }
+.dayrow > summary::before { display: none; }
+.dayrow > summary { list-style: none; }
+.dayrow.rest { background: none; padding-top: 6px; padding-bottom: 6px; }
+.dayrow.rest .dmain small { color: var(--faint); }
+.dayrow.is-today { border-color: var(--accent-line); }
+.dayrow.rest.is-today { background: var(--accent-soft); }
+.dlbl { display: grid; justify-items: center; line-height: 1.1; }
+.dlbl small { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 650; }
+.dlbl b { font-size: 17px; font-weight: 720; }
+.is-today .dlbl b { color: var(--accent); }
+.dmain { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; min-width: 0; }
+.dmain .dot { align-self: center; margin-right: 0; }
+.dmain b { font-size: 14px; font-weight: 650; }
+.dmain small { color: var(--muted); font-size: 12px; }
+.dayrow .pstate { white-space: nowrap; }
+.dayrow.st-done .pstate { background: var(--good-soft); color: var(--good); }
+.dayrow.st-missed .pstate { background: var(--bad-soft); color: var(--bad); }
+.dayrow.st-today .pstate { background: var(--accent-soft); color: var(--accent); }
+.dayrow.st-skipped { opacity: .55; }
+.dayrow.st-done .dmain b { color: var(--ink-2); }
+.dayrow.extra .pstate { background: var(--good-soft); color: var(--good); }
+.dayrow[open] { background: var(--card); border-color: var(--line-2); }
+.dayrow[open] > summary { border-bottom: 1px solid var(--line); }
+.dbody { padding: 12px 14px 14px; display: grid; gap: 10px; font-size: 13px; }
+.dbody .pactions .btn, .focuscard .pactions .btn { border-radius: 11px; }
+.prun span { float: right; opacity: .8; }
+
+.bilancard > summary { list-style: none; }
+.bilancard > summary::before { display: none; }
+.bilancard > summary h2 { margin: 3px 0 3px; font-size: 18px; letter-spacing: -.02em; }
+.bilancard > summary p { margin: 0; color: var(--muted); font-size: 13px; }
+.bilancard:not([open]) > summary::after { content: "Ouvrir le bilan ›"; display: inline-block; margin-top: 12px; font-size: 13px; font-weight: 650; color: var(--accent); }
+.bilanform { display: grid; gap: 18px; margin-top: 16px; }
+.bilanform fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.bilanform legend { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--accent); margin-bottom: 10px; padding: 0; }
+.q { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.q > label { font-size: 13px; font-weight: 650; color: var(--ink-2); }
+.chips { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+.chips button { min-width: 0; height: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--card-2); font-size: 13px; font-weight: 650; color: var(--ink-2); font-variant-numeric: tabular-nums; transition: background .12s; }
+.chips button:hover { background: var(--card-3); }
+.chips button.on { background: var(--accent-strong); border-color: transparent; color: #fff; }
+.scalelbl { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); font-weight: 600; }
+.prefill { font-size: 11px; color: var(--good); }
+
+.moregroup { display: grid; gap: 8px; margin-top: 10px; }
+.moretitle { margin: 8px 2px 2px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.more { padding: 14px 18px; }
+.more > summary { display: block; }
+.more > summary small { margin-left: 8px; }
+.more > summary b { font-size: 14px; }
+.more > summary small { color: var(--muted); font-size: 12px; }
+.more[open] > summary { margin-bottom: 14px; }
+.more p { font-size: 13px; color: var(--ink-2); }
+.more .garmin-push-card { border: 0; box-shadow: none; padding: 0; background: none; }
+.more .garmin-push-card h2, .more .garmin-push-card .eyebrow { display: none; }
+.more .cadre > summary { display: none; }
+.applybar { margin: 4px 0 6px; }
+.applybar .btn { min-height: 42px; padding: 9px 20px; font-size: 14px; }
+@media (max-width: 720px) {
+  .flowcard, .focuscard { padding: 16px; }
+  .flow li span { display: none; }
+  .flow li.now span { display: inline; }
+  .flow { grid-template-columns: repeat(4, auto); justify-content: start; gap: 6px 10px; }
+  .flow li { border-bottom-width: 0; padding-bottom: 0; }
+  .flowmain .btn { width: 100%; min-height: 44px; }
+  .focuscard .pactions { display: grid; grid-template-columns: 2fr 1fr; }
+  .stepbar { height: 50px; }
+  .weeklist { padding: 12px; }
+  .dayrow > summary, .dayrow.rest, .dayrow.extra { grid-template-columns: 38px minmax(0, 1fr) auto; gap: 8px; padding: 10px; }
+  .dmain { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; row-gap: 1px; }
+  .dmain small { grid-column: 2; }
+  .dayrow.rest .dmain small { grid-column: 1 / -1; }
+  .more > summary small { display: block; margin: 2px 0 0 1em; }
+  .chips { gap: 3px; }
+  .chips button { padding: 0 2px; font-size: 12.5px; height: 38px; border-radius: 9px; }
+  .chips[data-name="parole"] { grid-auto-flow: row; grid-template-columns: 1fr; }
+  .applybar .btn { width: 100%; }
+}
